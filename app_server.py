@@ -630,7 +630,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorize():return
         if parsed.path=="/api/session":return self.send_json({"authenticated":True})
         if parsed.path=="/api/dashboard":return self.send_json(STORE.snapshot(parse_qs(parsed.query)))
-        allowed={"assets/styles.css","assets/app.css","assets/data-service.js","assets/app.js"}
+        allowed={"assets/styles.css","assets/app.css","assets/data-service.js","assets/charts.js","assets/app.js"}
         relative=parsed.path.lstrip("/")
         if relative not in allowed:return self.send_json({"error":"Recurso não encontrado."},404)
         return self.send_file(relative)

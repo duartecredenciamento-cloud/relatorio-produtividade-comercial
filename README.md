@@ -35,13 +35,27 @@ O volume persistente preserva `accounts.json`, `metas_manuais.csv`, `marcacoes_m
 
 Instale Python 3.11 ou superior, execute `pip install -r requirements.txt` e inicie com `python app_server.py`. Para o primeiro acesso local, configure `DASHBOARD_USER` e `DASHBOARD_PASSWORD` no ambiente. O script `iniciar.ps1` também solicita credenciais e caminhos locais sem embutir senhas.
 
+## Gráficos do credenciamento
+
+Abra a página `/painelgeral.html` e selecione **Credenciamento** na navegação lateral. A área de gráficos aparece logo abaixo dos indicadores do módulo e inclui o gráfico de fluxo operacional, “Aguardando contrato × cliente” e “Em negociação × cliente”; as fatias, legendas e barras são clicáveis e aplicam filtros removíveis pela barra global.
+
+As categorias de fluxo seguem os status lidos das matrizes: inativos conforme a lista de estados já usada pelo sistema; credenciados conforme a classificação de concluídos; finalizando para “aguardando contrato” ou “implantação”; demais ativos não concluídos como “não finalizando”. Os gráficos são recalculados no recorte atual e não usam os totais estáticos da captura da planilha.
+
+A pasta de referência também contém dois gráficos na aba “METAS TOTAL”. Eles não foram replicados: o projeto não lê essas abas de fórmulas auxiliares e não possui os dados de metas diárias por responsável para recalculá-los sem assumir regras ou usar valores antigos.
+
+## Nomes completos dos responsáveis
+
+Os nomes abreviados do cadastro oficial foram normalizados para a lista enviada pela gestão: Dulcineia Pinheiro, Edvania Gomes, Felipe Vasconcelos, Julia Bono, Karine Martinez, Larissa Adriene, Niziane Lage e Silvana Carvalho. A associação usa apenas o primeiro nome exatamente normalizado e também consolida variações curtas/completas do mesmo nome, sem aproximar nomes de clientes.
+
+Erick Viana e Maria Eduarda não aparecem no cadastro de responsáveis incluído na versão recebida. O sistema reconhece esses nomes quando estiverem registrados integralmente, mas não os atribui a clientes/processos sem a relação oficial correspondente.
+
 ## Regras de prazo mantidas
 
 Foi preservada a regra existente no projeto: até 7 dias fica dentro do prazo e fora das metas pendentes; de 8 a 10 dias é laranja; acima de 10 dias é vermelho. O campo de bolinha não confirma o prazo automaticamente e pode continuar em revisão manual. As fórmulas das matrizes examinadas tratam vencimentos de contrato/reajuste em 60 dias; não foi encontrada nelas uma fórmula específica de meta pendente, então não se substituiu a regra já implementada.
 
 ## Testes
 
-Com as dependências instaladas, execute `python -m unittest discover -s tests -v`. Os testes usam dados sintéticos e não precisam de matrizes reais, credenciais Google ou publicação.
+Com as dependências instaladas, execute `python -m unittest discover -s tests -v` e `node tests/test_charts.js`. Os testes usam dados sintéticos e não precisam de matrizes reais, credenciais Google ou publicação.
 
 ## Proteção de dados
 

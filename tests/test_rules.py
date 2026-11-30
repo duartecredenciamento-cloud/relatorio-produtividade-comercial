@@ -4,7 +4,8 @@ from datetime import date, timedelta
 import pandas as pd
 
 from src.rules import (add_responsible, calculate_pending, classify_indicator_records,
-                       is_active, is_inactive, is_card_or_partnership, make_quality, norm_key)
+                       is_active, is_inactive, is_card_or_partnership, make_quality, norm_key,
+                       canonical_responsible_name)
 
 
 class RuleTests(unittest.TestCase):
@@ -42,6 +43,34 @@ class RuleTests(unittest.TestCase):
         ])
         result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
         self.assertEqual(result.responsible.tolist(), ["Responsável Beta", "Responsável Gama", "Responsável Alfa"])
+
+    def test_official_responsible_names_expand_unambiguous_short_names(self):
+        expected = {
+            "Dulcineia": "Dulcineia Pinheiro",
+            "Edvânia": "Edvania Gomes",
+            "Erick Viana": "Erick Viana",
+            "Felipe": "Felipe Vasconcelos",
+            "Julia": "Julia Bono",
+            "Karine": "Karine Martinez",
+            "Larissa": "Larissa Adriene",
+            "Maria Eduarda": "Maria Eduarda",
+            "Niziane": "Niziane Lage",
+            "Silvana": "Silvana Carvalho",
+        }
+        for source, official in expected.items():
+            with self.subTest(source=source):
+                self.assertEqual(canonical_responsible_name(source), official)
+        self.assertEqual(canonical_responsible_name("Responsável não identificado"), "Responsável não identificado")
+
+    def test_short_and_full_name_variants_do_not_create_duplicate_owner(self):
+        records = pd.DataFrame([{"client": "Cliente Exemplo", "priority": "REAJUSTE"}])
+        roster = pd.DataFrame([
+            {"client": "Cliente Exemplo", "responsible": "Dulcineia", "priority": "Todas as prioridades"},
+            {"client": "Cliente Exemplo", "responsible": "Dulcineia Pinheiro", "priority": "Todas as prioridades"},
+        ])
+        result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
+        self.assertEqual(result.responsible.tolist(), ["Dulcineia Pinheiro"])
+        self.assertEqual(result.client_match.tolist(), ["Cadastro oficial"])
 
     def test_matrix_quality_errors_keep_available_operator_even_without_records(self):
         files = [{"name": "matriz-teste.xlsm", "operator": "Operadora Teste", "error": "Falha de leitura", "warnings": ["Estrutura incompleta"]}]

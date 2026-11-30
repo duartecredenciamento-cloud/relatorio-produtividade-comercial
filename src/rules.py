@@ -16,6 +16,37 @@ INACTIVE = {"NAO SE APLICA", "CLIENTE SEM INTERESSE", "AGUARDANDO EDITAIS"}
 COMPLETED = {"CONCLUIDO", "JA CREDENCIADO", "REALIZADO", "FINALIZADO", "IMPLANTADO"}
 CARD_TERMS = ("CARTAO DE DESCONTO", "PARCERIA")
 
+# Nomes oficiais informados pela gestão. Oito correspondem sem ambiguidade
+# aos primeiros nomes do cadastro atual; Erick e Maria só são reconhecidos
+# quando aparecem com o nome fornecido, pois não constam no cadastro atual.
+RESPONSIBLE_DISPLAY_NAMES = {
+    "DULCINEIA": "Dulcineia Pinheiro",
+    "DULCINEIAPINHEIRO": "Dulcineia Pinheiro",
+    "EDVANIA": "Edvania Gomes",
+    "EDVANIAGOMES": "Edvania Gomes",
+    "ERICK": "Erick Viana",
+    "ERICKVIANA": "Erick Viana",
+    "FELIPE": "Felipe Vasconcelos",
+    "FELIPEVASCONCELOS": "Felipe Vasconcelos",
+    "JULIA": "Julia Bono",
+    "JULIABONO": "Julia Bono",
+    "KARINE": "Karine Martinez",
+    "KARINEMARTINEZ": "Karine Martinez",
+    "LARISSA": "Larissa Adriene",
+    "LARISSAADRIENE": "Larissa Adriene",
+    "MARIAEDUARDA": "Maria Eduarda",
+    "NIZIANE": "Niziane Lage",
+    "NIZIANELAGE": "Niziane Lage",
+    "SILVANA": "Silvana Carvalho",
+    "SILVANACARVALHO": "Silvana Carvalho",
+}
+
+
+def canonical_responsible_name(value: object) -> str:
+    """Expande nomes abreviados somente quando há correspondência oficial única."""
+    name = str(value or "").strip()
+    return RESPONSIBLE_DISPLAY_NAMES.get(norm_key(name), name)
+
 
 def norm_text(value: object) -> str:
     if value is None or (isinstance(value, float) and pd.isna(value)):
@@ -159,11 +190,12 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
         if is_cred or is_meta_cred:
             scope = "CREDENCIAMENTO" if is_cred else "META CREDENCIAMENTO"
             special = all_rows[all_rows.priority.map(norm_text) == norm_text(scope)]
-            names = sorted(set(special.responsible.astype(str)))
+            names = sorted({canonical_responsible_name(name) for name in special.responsible.astype(str) if str(name).strip()})
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
             match_states.append("Prioridade especial do cadastro" if len(names) == 1 else "Prioridade especial sem regra única")
         else:
-            names = sorted(set(str(r.responsible) for r in rows if "TODAS AS PRIORIDADES" in norm_text(r.priority)))
+            names = sorted({canonical_responsible_name(r.responsible) for r in rows
+                            if "TODAS AS PRIORIDADES" in norm_text(r.priority) and str(r.responsible).strip()})
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
             match_states.append("Cadastro oficial" if len(names) == 1 else "Cadastro sem responsável único")
     out = records.copy()
