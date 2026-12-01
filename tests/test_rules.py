@@ -53,6 +53,30 @@ class RuleTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(canonical_responsible_name(source), source)
 
+    def test_unique_official_client_phrase_matches_matrix_branch_without_fuzzy_guessing(self):
+        records = pd.DataFrame([
+            {"client": "INSTITUTO VER - SJC", "priority": "REAJUSTE"},
+            {"client": "CLÍNICA MVS", "priority": "REAJUSTE"},
+            {"client": "DR BRUNO NASCIMENTO", "priority": "REAJUSTE"},
+        ])
+        roster = pd.DataFrame([
+            {"client": "INSTITUTO VER", "responsible": "Larissa", "priority": "Todas as PRIORIDADES"},
+            {"client": "MVS", "responsible": "Karine", "priority": "Todas as PRIORIDADES"},
+        ])
+        result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
+        self.assertEqual(result.responsible.tolist(), ["Larissa", "Karine", "Responsável não identificado"])
+        self.assertEqual(result.client_match.tolist(), ["Correspondência por nome oficial único", "Correspondência por nome oficial único", "Nome sem correspondência única"])
+
+    def test_equal_length_official_name_candidates_stay_unassigned(self):
+        records = pd.DataFrame([{"client": "ALFA CENTRO BETA", "priority": "REAJUSTE"}])
+        roster = pd.DataFrame([
+            {"client": "ALFA CENTRO", "responsible": "Ana", "priority": "Todas as PRIORIDADES"},
+            {"client": "CENTRO BETA", "responsible": "Bia", "priority": "Todas as PRIORIDADES"},
+        ])
+        result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
+        self.assertEqual(result.responsible.tolist(), ["Responsável não identificado"])
+        self.assertEqual(result.client_match.tolist(), ["Nome sem correspondência única"])
+
     def test_unconfirmed_short_and_full_name_variants_remain_unassigned(self):
         records = pd.DataFrame([{"client": "Cliente Exemplo", "priority": "REAJUSTE"}])
         roster = pd.DataFrame([

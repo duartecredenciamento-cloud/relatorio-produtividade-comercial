@@ -165,15 +165,41 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
     for _, r in client_rows.iterrows():
         mapping.setdefault(norm_key(r.client), []).append(r)
 
+    def resolve_client_key(client):
+        """Match exact names, then one unique whole-phrase name from the official roster.
+
+        Matrix client cells may append a branch after its registered name. Only
+        the longest unique official name present as a complete phrase is used;
+        edit-distance and approximate guesses are never applied.
+        """
+        normalized = norm_key(client)
+        if normalized in mapping:
+            return normalized, "Cadastro oficial"
+        normalized_text = norm_text(client)
+        candidates = []
+        for key in mapping:
+            official_name = key_to_official.get(key)
+            if not official_name:
+                continue
+            phrase = norm_text(official_name)
+            if phrase and re.search(rf"(?<![A-Z0-9]){re.escape(phrase)}(?![A-Z0-9])", normalized_text):
+                candidates.append(key)
+        if not candidates:
+            return None, "Nome sem correspondência única"
+        longest = max(len(key) for key in candidates)
+        best = sorted({key for key in candidates if len(key) == longest})
+        if len(best) != 1:
+            return None, "Nome sem correspondência única"
+        return best[0], "Correspondência por nome oficial único"
+
     owners, match_states = [], []
     for _, rec in records.iterrows():
         client = str(rec.get("client", ""))
         alias_name = alias_lookup.get(norm_key(client))
-        key = norm_key(alias_name or client)
-        target_names = key_to_official.get(key)
-        if not target_names:
+        key, client_match = resolve_client_key(alias_name or client)
+        if not key:
             owners.append("Responsável não identificado")
-            match_states.append("Nome sem correspondência única")
+            match_states.append(client_match)
             continue
         if key == norm_key("TODOS OS CLIENTES"):
             owners.append("Responsável não identificado")
@@ -193,7 +219,7 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
             names = sorted({canonical_responsible_name(r.responsible) for r in rows
                             if "TODAS AS PRIORIDADES" in norm_text(r.priority) and str(r.responsible).strip()})
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
-            match_states.append("Cadastro oficial" if len(names) == 1 else "Cadastro sem responsável único")
+            match_states.append(client_match if len(names) == 1 else "Cadastro sem responsável único")
     out = records.copy()
     out["responsible"] = owners
     out["client_match"] = match_states
@@ -205,7 +231,7 @@ def make_quality(records: pd.DataFrame, files: list[dict], today: date, days: in
     rows = []
     if not records.empty:
         for _, r in records.iterrows():
-            if r.get("client_match") not in ("Cadastro oficial", "Prioridade especial do cadastro"):
+            if r.get("client_match") not in ("Cadastro oficial", "Correspondência por nome oficial único", "Prioridade especial do cadastro"):
                 rows.append({"tipo": "Cliente/responsável para revisão", "cliente": r.client, "operadora": r.operator,
                              "serviço": r.service, "status": r.status, "último_contato": r.last_contact,
                              "fonte": r.source, "detalhe": r.client_match})

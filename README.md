@@ -22,7 +22,7 @@ Monte um volume persistente em `/data` e configure as variáveis privadas no ser
 - `DASHBOARD_INVITE_CODE`: código longo e aleatório para autorizar novos cadastros; opcional, mas obrigatório para abrir o cadastro.
 - `MATRICES_DIR`: pasta persistente das matrizes, por exemplo `/data/matrizes`.
 - `APPDATA_DIR`: pasta persistente de contas, estado da integração, metas e revisões, por exemplo `/data/appdata`.
-- `RESPONSIBLES_FILE`: caminho do cadastro oficial de responsáveis, por exemplo `/data/clientes_credenciamento_responsaveis.xlsx`; mantenha o arquivo no armazenamento privado e não no Git.
+- `RESPONSIBLES_FILE`: caminho do cadastro oficial de responsáveis, por exemplo `/data/clientes_credenciamento_responsaveis.xlsx`; mantenha o arquivo no armazenamento privado e não no Git. Se o painel mostrar “Cadastro oficial indisponível” ou zero responsáveis identificados, verifique se o Excel está nesse caminho e se a variável aponta para ele; sem o cadastro, os nomes não podem ser carregados.
 - `GOOGLE_DRIVE_FOLDER_ID`: ID da pasta oficial do Drive **NOVA MATRIZ CREDENCIAMENTO**.
 - `GOOGLE_SERVICE_ACCOUNT_JSON`: conteúdo JSON da conta de serviço fornecido como variável privada, nunca como arquivo no repositório.
 - `DRIVE_SYNC_SECONDS`: intervalo mínimo de sincronização do Drive em segundos; o padrão implementado é 900 segundos quando não definido (mínimo aceito: 60).
@@ -53,9 +53,9 @@ A planilha histórica anexada contém seis gráficos: quatro ligados ao Credenci
 
 ## Responsáveis
 
-A associação usa o cadastro oficial de clientes, responsáveis e prioridades, normaliza acentos e espaços e não aproxima nomes de clientes. A apresentação do responsável conserva exatamente a grafia do cadastro; não completa sobrenomes nem expande abreviações sem referência confirmada. Registros sem correspondência segura permanecem como **Responsável não identificado** e são encaminhados para revisão. O cadastro real foi excluído do pacote; configure `RESPONSIBLES_FILE` com a fonte oficial em execução.
+A associação usa o cadastro oficial de clientes, responsáveis e prioridades, normaliza acentos e espaços e aceita apenas nome exato ou uma correspondência única pelo nome oficial completo como frase (por exemplo, nome oficial seguido de uma filial na matriz). Não usa distância textual nem aproximações ambíguas. A apresentação conserva a grafia do cadastro e não completa sobrenomes. Registros sem correspondência segura permanecem como **Responsável não identificado** e vão para revisão. O cadastro real foi excluído do pacote por conter dados pessoais; configure `RESPONSIBLES_FILE` com a fonte oficial em armazenamento privado.
 
-Na amostra anexada, a releitura de todas as **27 matrizes** encontrou **14.335 registros brutos**; a deduplicação pelos campos-chave do sistema manteve **14.026 registros** e removeu **309** ocorrências duplicadas nessa chave. **6.948** registros não tiveram correspondência segura de responsável. Essa falta de correspondência permanece sem atribuição. Os nomes confirmados no cadastro são oito primeiros nomes; nomes sugeridos em contexto anterior, mas ausentes da fonte, não foram usados para associar processos. A planilha de cadastro não foi incluída no ZIP por conter dados pessoais.
+Na amostra anexada, a releitura de **27 matrizes** encontrou **14.335 registros brutos**; a deduplicação pelos campos-chave manteve **14.026** e removeu **309 duplicatas nessa chave**. Com o cadastro anexado e as correspondências únicas pelo nome oficial, **11.454** registros receberam responsável e **2.572** continuam sem correspondência segura. Os nomes confirmados no cadastro são oito nomes curtos, exibidos sem completar sobrenomes. A tela de produção enviada nesta conversa mostra o cadastro como indisponível; portanto, enquanto `RESPONSIBLES_FILE` não apontar para o Excel oficial disponível no armazenamento privado do serviço, os responsáveis continuarão não identificados lá. Este pacote corrige a correspondência e exibe um aviso explícito, mas não altera o Railway nem inclui o cadastro no ZIP.
 
 ## Regras de prazo mantidas
 
