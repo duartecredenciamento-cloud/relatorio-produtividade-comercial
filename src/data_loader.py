@@ -20,6 +20,7 @@ ALIASES = {
     "operator": ["operadora", "nome operadora"],
     "category": ["categoria", "tipo categoria"],
     "priority": ["prioridade", "prioridade comercial"],
+    "supervision": ["supervisao", "supervisão", "supervisao comercial"],
     "cred_status": ["status credenciamento", "status cred"],
     "cred_operator": ["operador 1", "responsavel credenciamento", "responsavel pelo credenciamento", "operador credenciamento"],
     "cred_date": ["ult contato 1", "ultimo contato 1", "ult contato credenciamento", "ultimo contato credenciamento", "data ultimo contato credenciamento"],
@@ -124,6 +125,8 @@ def read_matrix(path: Path) -> dict:
         if header_row is None or score < 4:
             raise ValueError("Não foi possível localizar os cabeçalhos da matriz (linha 1–20).")
         columns = _map_headers(headers)
+        if "supervision" not in columns:
+            result["warnings"].append("Campo SUPERVISÃO ausente; a supervisão poderá ser atribuída manualmente sem alterar a matriz.")
         absent = sorted(REQUIRED_FIELDS - columns.keys())
         service_statuses = [f for f in SERVICES.values() if f[0] in columns]
         if absent:
@@ -136,7 +139,7 @@ def read_matrix(path: Path) -> dict:
                 result["warnings"].append(f"{service}: colunas ausentes: " + ", ".join(missing))
         marker_columns = [i for i, h in enumerate(headers) if any(t in h for t in ("bolinha verde", "marcacao verde", "marcador verde", "indicador verde"))]
         if not marker_columns:
-            result["warnings"].append("A planilha não apresenta uma coluna dedicada de marcação verde; a formatação condicional de status não confirma a bolinha de meta.")
+            result["warnings"].append("Sem coluna independente de meta: o semáforo de prazo é calculado pelas datas de ÚLTIMO CONTATO de cada serviço (7, 10 dias); revisão manual não bloqueia a contagem de pendências.")
         identity_counts = {}
         for row_number, cells in enumerate(ws.iter_rows(min_row=header_row + 1, values_only=False), start=header_row + 1):
             values = [c.value for c in cells]
@@ -168,6 +171,7 @@ def read_matrix(path: Path) -> dict:
                 "operator": operator,
                 "category": str(get("category", "") or "").strip(),
                 "priority": str(get("priority", "") or "").strip(),
+                "source_supervisor": str(get("supervision", "") or "").strip(),
                 "source": path.name,
                 "source_row": row_number,
                 "contract_date": _excel_date(get("contract_date")),

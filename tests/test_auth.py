@@ -75,7 +75,7 @@ class AuthFlowTests(unittest.TestCase):
             ("GET", "/api/session", None),
             ("POST", "/api/refresh", {}),
             ("POST", "/api/marker", {"record_id": "x", "marked": "Sim"}),
-            ("POST", "/api/goals", {"service": "CREDENCIAMENTO", "target": 1}),
+            ("POST", "/api/supervision", {"supervision_key": "x", "supervisor": "ABRAÃO"}),
         ):
             with self.subTest(method=method, path=path):
                 status, _, _ = self.request(method, path, body)
@@ -102,7 +102,7 @@ class AuthFlowTests(unittest.TestCase):
         status, _, body = self.request("GET", "/painelgeral.html", cookie=cookie)
         self.assertEqual(status, 200)
         html = body.decode()
-        for path in ("/assets/styles.css", "/assets/app.css", "/assets/data-service.js", "/assets/charts.js", "/assets/app.js", "/assets/brand-logo.png"):
+        for path in ("/assets/styles.css", "/assets/app.css", "/assets/data-service.js", "/assets/dashboard-metrics.js", "/assets/charts.js", "/assets/app.js", "/assets/brand-logo.png"):
             self.assertIn(path, html)
             asset_status, _, asset_body = self.request("GET", path, cookie=cookie)
             self.assertEqual(asset_status, 200)
