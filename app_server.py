@@ -398,12 +398,21 @@ class DashboardStore:
                 ov=dict(zip(overrides.record_id,overrides.marcado))
                 records["marker_status"]=[ov.get(x,m) for x,m in zip(records.record_id,records.marker_status)]
             records["marker_status"]=records.marker_status.fillna("Revisar")
+            records["pending_class"]=[
+                calculate_pending(mark, contact, date.today(), cfg["pending_days"], cfg.get("pending_red_days",10))
+                if is_active(status) and not is_completed(status) else ""
+                for status, mark, contact in zip(records.status, records.marker_status, records.last_contact)
+            ]
         else:
             self.duplicate_count=0
         # Recalculate date-dependent classifications without reparsing workbooks.
         now=date.today()
         if not records.empty:
-            records["pending_class"]=[calculate_pending(m,d,now,cfg["pending_days"],cfg.get("pending_red_days",10)) for m,d in zip(records.marker_status,records.last_contact)]
+            records["pending_class"]=[
+                calculate_pending(mark, contact, now, cfg["pending_days"], cfg.get("pending_red_days",10))
+                if is_active(status) and not is_completed(status) else ""
+                for status, mark, contact in zip(records.status, records.marker_status, records.last_contact)
+            ]
         with self.lock:
             self.records=records
             self.last_date_rebuild=now
@@ -469,11 +478,8 @@ class DashboardStore:
         indicators=classify_indicator_records(records)
         indicator_counts={k:{"count":len(v),"clients":int(v.client.nunique()) if not v.empty else 0} for k,v in indicators.items()}
         quality=make_quality(records,file_status,now,cfg["stale_contact_days"])
-        # Every record whose icon is not explicitly represented remains reviewable.
-        if not records.empty:
-            marker_review=records[records.marker_status=="Revisar"]
-            for _,r in marker_review.iterrows():
-                quality.loc[len(quality)]={"tipo":"Bolinha verde não confirmada","cliente":r.client,"operadora":r.operator,"serviço":r.service,"status":r.status,"último_contato":r.last_contact,"fonte":r.source,"detalhe":"A marca deve ser revisada manualmente; cor de status não é tomada como bolinha de meta."}
+        # The workbook's traffic-light icons are conditional formatting on each
+        # service's last-contact date; do not turn every record into a manual-review alert.
         qrecords=[]
         if not quality.empty:
             group_cols=["tipo"]
@@ -505,7 +511,7 @@ class DashboardStore:
             for _,r in quality.iterrows():
                 quality_rows.append({"type":str(r.get("tipo") or "Alerta"),"client":str(r.get("cliente") or ""),"operator":str(r.get("operadora") or ""),"service":str(r.get("serviço") or ""),"status":str(r.get("status") or ""),"lastContact":iso(r.get("último_contato")),"source":str(r.get("fonte") or ""),"detail":str(r.get("detalhe") or "")})
         updated=last_success.isoformat(timespec="seconds") if last_success else None
-        response={"mode":"live","statusLabel":"ATUALIZAÇÃO EM ANDAMENTO" if refreshing else ("MATRIZES · COM AVISOS" if last_error or any(f.get("error") or f.get("warnings") for f in file_status) else "MATRIZES · ATUALIZADAS"),"statusMessage":message,"updatedAt":updated,"responsiblesLoaded":responsibles_loaded,"referenceDate":now.isoformat(),"kpis":{"active":len(active),"inactive":int(records.status.map(is_inactive).sum()) if not records.empty else 0,"completed":len(completed),"inProgress":len(active)-len(completed),"pending":len(pending),"owners":len({x["name"] for x in owner_groups if x["name"]!="Responsável não identificado"}),"unassigned":int((records.responsible=="Responsável não identificado").sum()) if not records.empty else 0,"completionRate":round(len(completed)/len(active)*100) if len(active) else 0,"markerReview":sum(x["marker"]=="Revisar" for x in mapped)},"services":services,"processes":mapped,"pendingRecords":pending_mapped,"owners":owner_groups,"priorities":priorities,"indicators":indicator_counts,"quality":quality_rows,"qualitySummary":qrecords,"fileStatus":file_status,"filterOptions":all_opts,"config":{"pendingDays":cfg["pending_days"],"pendingRedDays":cfg.get("pending_red_days",10),"refreshSeconds":cfg["refresh_seconds"],"staleContactDays":cfg["stale_contact_days"]},"duplicates":duplicate_count}
+        response={"mode":"live","statusLabel":"ATUALIZAÇÃO EM ANDAMENTO" if refreshing else ("MATRIZES · COM AVISOS" if last_error or any(f.get("error") or f.get("warnings") for f in file_status) else "MATRIZES · ATUALIZADAS"),"statusMessage":message,"updatedAt":updated,"responsiblesLoaded":responsibles_loaded,"referenceDate":now.isoformat(),"kpis":{"active":len(active),"inactive":int(records.status.map(is_inactive).sum()) if not records.empty else 0,"completed":len(completed),"inProgress":len(active)-len(completed),"pending":len(pending),"owners":len({x["name"] for x in owner_groups if x["name"]!="Responsável não identificado"}),"unassigned":int((records.responsible=="Responsável não identificado").sum()) if not records.empty else 0,"completionRate":round(len(completed)/len(active)*100) if len(active) else 0,"markerReview":sum(x["marker"]=="Revisar" and is_active(x["status"]) and not is_completed(x["status"]) for x in mapped)},"services":services,"processes":mapped,"pendingRecords":pending_mapped,"owners":owner_groups,"priorities":priorities,"indicators":indicator_counts,"quality":quality_rows,"qualitySummary":qrecords,"fileStatus":file_status,"filterOptions":all_opts,"config":{"pendingDays":cfg["pending_days"],"pendingRedDays":cfg.get("pending_red_days",10),"refreshSeconds":cfg["refresh_seconds"],"staleContactDays":cfg["stale_contact_days"]},"duplicates":duplicate_count}
         if cacheable:
             with self.lock:
                 if not self.refreshing:

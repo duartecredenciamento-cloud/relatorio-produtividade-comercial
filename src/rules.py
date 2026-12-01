@@ -71,14 +71,13 @@ def is_card_or_partnership(category: object) -> bool:
 
 
 def calculate_pending(marked: object, last_contact: object, today: date, days: int = 7, red_days: int = 10) -> str:
-    """Conta prazo somente após confirmação da bolinha verde; status não confirma a marca.
+    """Aplica os limites dos ícones da planilha à data de contato.
 
-    Até 7 dias é dentro do prazo; de 8 a 10 laranja; acima de 10 vermelho.
-    Uma marca confirmada sem data fica pendente para revisão; marca não confirmada não é inferida.
+    ``marked`` permanece na assinatura por compatibilidade, mas não bloqueia o
+    cálculo: as matrizes representam o semáforo como formatação condicional nas
+    colunas de último contato, não como uma coluna de confirmação manual.
+    Até 7 dias fica no prazo; 8–10 dias laranja; acima de 10 vermelho.
     """
-    mark = norm_text(marked)
-    if mark not in {"SIM", "YES", "TRUE", "1", "X"}:
-        return "MARCAÇÃO NÃO CONFIRMADA"
     if last_contact is None or pd.isna(last_contact):
         return "META PENDENTE — DATA NÃO INFORMADA"
     try:
@@ -261,7 +260,7 @@ def pending_records(records: pd.DataFrame, days: int, today: date | None = None,
     today = today or date.today()
     if records.empty:
         return records.copy()
-    out = records[records.status.map(is_active)].copy()
+    out = records[records.status.map(is_active) & ~records.status.map(is_completed)].copy()
     out["pending_class"] = [calculate_pending(mark, dt, today, days, red_days)
                             for mark, dt in zip(out.marker_status, out.last_contact)]
     return out[out.pending_class.isin({"META PENDENTE — LARANJA", "META PENDENTE — VERMELHA", "META PENDENTE — DATA NÃO INFORMADA"})]

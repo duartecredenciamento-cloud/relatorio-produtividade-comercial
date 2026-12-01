@@ -139,7 +139,7 @@ def read_matrix(path: Path) -> dict:
                 result["warnings"].append(f"{service}: colunas ausentes: " + ", ".join(missing))
         marker_columns = [i for i, h in enumerate(headers) if any(t in h for t in ("bolinha verde", "marcacao verde", "marcador verde", "indicador verde"))]
         if not marker_columns:
-            result["warnings"].append("A planilha não apresenta uma coluna dedicada de marcação verde; a formatação condicional de status não confirma a bolinha de meta.")
+            result["warnings"].append("Sem coluna independente de meta: o semáforo de prazo é calculado pelas datas de ÚLTIMO CONTATO de cada serviço (7, 10 dias); revisão manual não bloqueia a contagem de pendências.")
         identity_counts = {}
         for row_number, cells in enumerate(ws.iter_rows(min_row=header_row + 1, values_only=False), start=header_row + 1):
             values = [c.value for c in cells]

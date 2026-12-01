@@ -14,6 +14,8 @@ const rows=[
 const s=metrics.processSummary(rows);
 assert.deepEqual([s.total,s.active,s.inactive,s.completed,s.inProgress,s.overdue],[4,3,1,1,2,1]);
 assert.deepEqual([s.completedRate,s.inProgressRate,s.inactiveRate,s.pendingRate],[33.3,66.7,25,50]);
+assert.equal(metrics.processSummary([{status:"CONCLUÍDO",pendingClass:"META PENDENTE — VERMELHA"}]).overdue,0);
+assert.equal(metrics.processSummary([{status:"NÃO SE APLICA",pendingClass:"META PENDENTE — VERMELHA"}]).overdue,0);
 const owners=metrics.ownerSummary(rows);
 assert.deepEqual(owners.map(x=>[x.name,x.processes,x.completed,x.inProgress,x.pending,x.completionRate,x.pendingRate]),[["Ana",3,1,1,1,50,100],["Bruno",1,0,1,0,0,0]]);
 const dataset=[

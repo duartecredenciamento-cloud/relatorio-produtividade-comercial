@@ -15,9 +15,24 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(calculate_pending("Sim", today - timedelta(days=8), today, 7, 10), "META PENDENTE — LARANJA")
         self.assertEqual(calculate_pending("Sim", today - timedelta(days=10), today, 7, 10), "META PENDENTE — LARANJA")
         self.assertEqual(calculate_pending("Sim", today - timedelta(days=11), today, 7, 10), "META PENDENTE — VERMELHA")
-        self.assertEqual(calculate_pending("Revisar", today - timedelta(days=11), today, 7, 10), "MARCAÇÃO NÃO CONFIRMADA")
-        self.assertEqual(calculate_pending("Não", today - timedelta(days=11), today, 7, 10), "MARCAÇÃO NÃO CONFIRMADA")
+        self.assertEqual(calculate_pending("Revisar", today - timedelta(days=11), today, 7, 10), "META PENDENTE — VERMELHA")
+        self.assertEqual(calculate_pending("Não", today - timedelta(days=11), today, 7, 10), "META PENDENTE — VERMELHA")
         self.assertEqual(calculate_pending("Sim", None, today, 7, 10), "META PENDENTE — DATA NÃO INFORMADA")
+
+    def test_pending_records_are_date_based_and_exclude_completed_and_inactive(self):
+        from src.rules import pending_records
+        today = date(2026, 1, 20)
+        rows = pd.DataFrame([
+            {"status":"EM NEGOCIAÇÃO", "marker_status":"Revisar", "last_contact":today-timedelta(days=11)},
+            {"status":"EM NEGOCIAÇÃO", "marker_status":"Não", "last_contact":today-timedelta(days=8)},
+            {"status":"EM NEGOCIAÇÃO", "marker_status":"Revisar", "last_contact":today-timedelta(days=7)},
+            {"status":"EM NEGOCIAÇÃO", "marker_status":"Revisar", "last_contact":None},
+            {"status":"CONCLUÍDO", "marker_status":"Revisar", "last_contact":today-timedelta(days=20)},
+            {"status":"NÃO SE APLICA", "marker_status":"Revisar", "last_contact":today-timedelta(days=20)},
+        ])
+        pending = pending_records(rows, 7, today, 10)
+        self.assertEqual(len(pending), 3)
+        self.assertEqual(pending.pending_class.tolist(), ["META PENDENTE — VERMELHA", "META PENDENTE — LARANJA", "META PENDENTE — DATA NÃO INFORMADA"])
 
     def test_normalization_and_inactive_statuses(self):
         self.assertEqual(norm_key("Clínica  São Camilo!"), "CLINICASAOCAMILO")
