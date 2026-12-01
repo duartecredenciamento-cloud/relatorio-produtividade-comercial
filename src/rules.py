@@ -12,26 +12,34 @@ SERVICES = {
     "EXTENSÃO": ("ext_status", "ext_operator", "ext_date", "ext_detail", "ext_notes"),
     "APROXIMAÇÃO": ("apx_status", "apx_operator", "apx_date", "apx_detail", "apx_notes"),
 }
-INACTIVE = {"NAO SE APLICA", "CLIENTE SEM INTERESSE", "AGUARDANDO EDITAL", "AGUARDANDO EDITAIS", "DESCREDENCIADO", "DESCREDENCIADA"}
+INACTIVE = {"NAO SE APLICA", "CLIENTE SEM INTERESSE", "AGUARDANDO EDITAIS"}
 COMPLETED = {"CONCLUIDO", "JA CREDENCIADO", "REALIZADO", "FINALIZADO", "IMPLANTADO"}
 CARD_TERMS = ("CARTAO DE DESCONTO", "PARCERIA")
 
-# Os nomes são exibidos exatamente como constam no cadastro oficial recebido.
-RESPONSIBLE_DISPLAY_NAMES = {}
-
-
-def supervision_key(record: object) -> str:
-    """Stable per-client identity shared by service modules for supervision overrides."""
-    def value(field):
-        try:
-            raw = record.get(field, "")
-        except AttributeError:
-            raw = ""
-        return norm_key(raw)
-    operator = value("operator")
-    code = value("client_code") or value("insurance_id")
-    client = value("client")
-    return "|".join((operator, code, client))[:512]
+# Nomes oficiais informados pela gestão. Oito correspondem sem ambiguidade
+# aos primeiros nomes do cadastro atual; Erick e Maria só são reconhecidos
+# quando aparecem com o nome fornecido, pois não constam no cadastro atual.
+RESPONSIBLE_DISPLAY_NAMES = {
+    "DULCINEIA": "Dulcineia Pinheiro",
+    "DULCINEIAPINHEIRO": "Dulcineia Pinheiro",
+    "EDVANIA": "Edvania Gomes",
+    "EDVANIAGOMES": "Edvania Gomes",
+    "ERICK": "Erick Viana",
+    "ERICKVIANA": "Erick Viana",
+    "FELIPE": "Felipe Vasconcelos",
+    "FELIPEVASCONCELOS": "Felipe Vasconcelos",
+    "JULIA": "Julia Bono",
+    "JULIABONO": "Julia Bono",
+    "KARINE": "Karine Martinez",
+    "KARINEMARTINEZ": "Karine Martinez",
+    "LARISSA": "Larissa Adriene",
+    "LARISSAADRIENE": "Larissa Adriene",
+    "MARIAEDUARDA": "Maria Eduarda",
+    "NIZIANE": "Niziane Lage",
+    "NIZIANELAGE": "Niziane Lage",
+    "SILVANA": "Silvana Carvalho",
+    "SILVANACARVALHO": "Silvana Carvalho",
+}
 
 
 def canonical_responsible_name(value: object) -> str:
@@ -71,12 +79,9 @@ def is_card_or_partnership(category: object) -> bool:
 
 
 def calculate_pending(marked: object, last_contact: object, today: date, days: int = 7, red_days: int = 10) -> str:
-    """Aplica os limites dos ícones da planilha à data de contato.
+    """Classifica a data pelo critério da planilha: verde até 7 dias, laranja de 8 a 10, vermelho acima de 10.
 
-    ``marked`` permanece na assinatura por compatibilidade, mas não bloqueia o
-    cálculo: as matrizes representam o semáforo como formatação condicional nas
-    colunas de último contato, não como uma coluna de confirmação manual.
-    Até 7 dias fica no prazo; 8–10 dias laranja; acima de 10 vermelho.
+    O parâmetro `marked` é mantido por compatibilidade, mas a regra da planilha usa a data diretamente.
     """
     if last_contact is None or pd.isna(last_contact):
         return "META PENDENTE — DATA NÃO INFORMADA"
@@ -164,41 +169,15 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
     for _, r in client_rows.iterrows():
         mapping.setdefault(norm_key(r.client), []).append(r)
 
-    def resolve_client_key(client):
-        """Match exact names, then one unique whole-phrase name from the official roster.
-
-        Matrix client cells may append a branch after its registered name. Only
-        the longest unique official name present as a complete phrase is used;
-        edit-distance and approximate guesses are never applied.
-        """
-        normalized = norm_key(client)
-        if normalized in mapping:
-            return normalized, "Cadastro oficial"
-        normalized_text = norm_text(client)
-        candidates = []
-        for key in mapping:
-            official_name = key_to_official.get(key)
-            if not official_name:
-                continue
-            phrase = norm_text(official_name)
-            if phrase and re.search(rf"(?<![A-Z0-9]){re.escape(phrase)}(?![A-Z0-9])", normalized_text):
-                candidates.append(key)
-        if not candidates:
-            return None, "Nome sem correspondência única"
-        longest = max(len(key) for key in candidates)
-        best = sorted({key for key in candidates if len(key) == longest})
-        if len(best) != 1:
-            return None, "Nome sem correspondência única"
-        return best[0], "Correspondência por nome oficial único"
-
     owners, match_states = [], []
     for _, rec in records.iterrows():
         client = str(rec.get("client", ""))
         alias_name = alias_lookup.get(norm_key(client))
-        key, client_match = resolve_client_key(alias_name or client)
-        if not key:
+        key = norm_key(alias_name or client)
+        target_names = key_to_official.get(key)
+        if not target_names:
             owners.append("Responsável não identificado")
-            match_states.append(client_match)
+            match_states.append("Nome sem correspondência única")
             continue
         if key == norm_key("TODOS OS CLIENTES"):
             owners.append("Responsável não identificado")
@@ -218,7 +197,7 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
             names = sorted({canonical_responsible_name(r.responsible) for r in rows
                             if "TODAS AS PRIORIDADES" in norm_text(r.priority) and str(r.responsible).strip()})
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
-            match_states.append(client_match if len(names) == 1 else "Cadastro sem responsável único")
+            match_states.append("Cadastro oficial" if len(names) == 1 else "Cadastro sem responsável único")
     out = records.copy()
     out["responsible"] = owners
     out["client_match"] = match_states
@@ -230,7 +209,7 @@ def make_quality(records: pd.DataFrame, files: list[dict], today: date, days: in
     rows = []
     if not records.empty:
         for _, r in records.iterrows():
-            if r.get("client_match") not in ("Cadastro oficial", "Correspondência por nome oficial único", "Prioridade especial do cadastro"):
+            if r.get("client_match") not in ("Cadastro oficial", "Prioridade especial do cadastro"):
                 rows.append({"tipo": "Cliente/responsável para revisão", "cliente": r.client, "operadora": r.operator,
                              "serviço": r.service, "status": r.status, "último_contato": r.last_contact,
                              "fonte": r.source, "detalhe": r.client_match})
@@ -260,10 +239,10 @@ def pending_records(records: pd.DataFrame, days: int, today: date | None = None,
     today = today or date.today()
     if records.empty:
         return records.copy()
-    out = records[records.status.map(is_active) & ~records.status.map(is_completed)].copy()
+    out = records[records.status.map(is_active)].copy()
     out["pending_class"] = [calculate_pending(mark, dt, today, days, red_days)
                             for mark, dt in zip(out.marker_status, out.last_contact)]
-    return out[out.pending_class.isin({"META PENDENTE — LARANJA", "META PENDENTE — VERMELHA", "META PENDENTE — DATA NÃO INFORMADA"})]
+    return out[out.pending_class.isin({"META PENDENTE — LARANJA", "META PENDENTE — VERMELHA"})]
 
 
 def indicator_name_records(indicators: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -279,10 +258,8 @@ def assert_date_boundary() -> None:
     ref = date(2026, 1, 8)
     assert calculate_pending("Sim", ref - timedelta(days=7), ref, 7, 10) == "Dentro do prazo"
     assert calculate_pending("Sim", ref - timedelta(days=8), ref, 7, 10) == "META PENDENTE — LARANJA"
-    assert calculate_pending("Sim", ref - timedelta(days=10), ref, 7, 10) == "META PENDENTE — LARANJA"
-    assert calculate_pending("Sim", ref - timedelta(days=11), ref, 7, 10) == "META PENDENTE — VERMELHA"
-    assert calculate_pending("Revisar", ref - timedelta(days=11), ref, 7, 10) == "MARCAÇÃO NÃO CONFIRMADA"
-    assert calculate_pending("Não", ref - timedelta(days=11), ref, 7, 10) == "MARCAÇÃO NÃO CONFIRMADA"
+    assert calculate_pending("Revisar", ref - timedelta(days=10), ref, 7, 10) == "META PENDENTE — LARANJA"
+    assert calculate_pending("Não", ref - timedelta(days=11), ref, 7, 10) == "META PENDENTE — VERMELHA"
     assert calculate_pending("Sim", None, ref, 7, 10) == "META PENDENTE — DATA NÃO INFORMADA"
 
 

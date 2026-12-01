@@ -33,31 +33,24 @@
       <div class="top-right"><label class="global-search"><span>⌕</span><input id="globalSearch" placeholder="Buscar cliente ou operadora" autocomplete="off"><kbd>Ctrl K</kbd></label><button class="icon-button notification" id="alertsButton" title="Alertas">♧<i></i></button><div class="top-avatar">DU</div></div>
     </header>
     <div class="content-wrap">
-      <div class="global-filterbar panel" id="globalFilters" aria-label="Filtros globais">
-        <div class="multi-filter" data-multi-filter="owner"></div>
-        <div class="multi-filter" data-multi-filter="status"></div>
-        <div class="multi-filter" data-multi-filter="supervisor"></div>
-        <div class="multi-filter" data-multi-filter="priority"></div>
-        <div class="multi-filter" data-multi-filter="category"></div>
-        <div class="multi-filter" data-multi-filter="service"></div>
-        <label>Operadora<input id="filterOperator" placeholder="Qualquer operadora" autocomplete="off"></label>
-        <section class="timeline-filter" aria-label="Linha do tempo de último contato">
-          <div class="timeline-heading"><div><b>Linha do tempo</b><small>Data filtrada: último contato</small></div><div class="timeline-modes" role="group" aria-label="Granularidade"><button type="button" data-timeline-mode="day">Dias</button><button type="button" data-timeline-mode="month">Meses</button><button type="button" data-timeline-mode="quarter">Trimestres</button><button type="button" data-timeline-mode="year">Anos</button></div></div>
-          <div id="timelineOptions" class="timeline-options"></div>
-        </section>
-        <div id="appliedFilterChips" class="applied-filter-chips" aria-live="polite"></div>
-        <button class="outline-button clear-filters" id="clearFilters">Limpar filtros</button>
+      <div class="global-filterbar panel" id="globalFilters">
+        <label>Responsável<select id="filterOwner"><option value="">Todos</option></select></label>
+        <label>Prioridade<select id="filterPriority"><option value="">Todas</option></select></label>
+        <label>Categoria<select id="filterCategory"><option value="">Todas</option></select></label>
+        <label>Serviço<select id="filterService"><option value="">Todos</option></select></label>
+        <label>Operadora<input id="filterOperator" placeholder="Qualquer operadora"></label>
+        <label>Contato desde<input id="filterFrom" type="date"></label>
+        <label>Até<input id="filterTo" type="date"></label>
+        <button class="outline-button" id="clearFilters">Limpar filtros</button>
       </div>
-      <div id="rosterAlert" class="roster-notice roster-global" role="status" aria-live="polite" hidden></div>
       <div class="view-panel active" id="view-resumo">
-        <div class="page-heading"><div><div class="eyebrow"><span class="pulse-dot"></span> VISÃO DA OPERAÇÃO <span class="demo-chip live-chip">DADOS OPERACIONAIS</span></div><h1>Produtividade comercial<span class="orange">.</span></h1><p>Acompanhe a carteira, entregas, metas e pontos de atenção.</p></div><div class="heading-actions"><button class="button button-primary" data-action="refresh"><span>↻</span> Atualizar agora</button></div></div>
+        <div class="page-heading"><div><div class="eyebrow"><span class="pulse-dot"></span> VISÃO DA OPERAÇÃO <span class="demo-chip live-chip">DADOS OPERACIONAIS</span></div><h1>Produtividade comercial<span class="orange">.</span></h1><p>Acompanhe a carteira, entregas, metas e pontos de atenção.</p></div><div class="heading-actions"><label class="date-control"><span>◷</span><select id="periodFilter" aria-label="Período"><option value="all">Todo o histórico</option><option value="30">Últimos 30 dias</option><option value="7">Últimos 7 dias</option><option value="90">Últimos 90 dias</option></select></label><button class="button button-primary" data-action="refresh"><span>↻</span> Atualizar agora</button></div></div>
         <section class="hero-banner"><div class="hero-grid"></div><div class="hero-copy"><span class="hero-label"><i></i> CENTRAL DE PRODUTIVIDADE</span><h2>Mais clareza para<br><span>avançar cada processo.</span></h2><p>Indicadores, metas e pontos de atenção reunidos para orientar as próximas ações.</p><button class="hero-link" data-view="pendentes">Revisar metas e movimentações <span>↗</span></button></div><div class="hero-art"><img src="/assets/brand-logo.png" alt="Duarte"></div><div class="hero-foot"><span><i></i> Fonte: matrizes individuais</span><span id="referenceDate">Referência: —</span></div></section>
         <div class="section-head"><div><h2>Indicadores principais</h2><p id="summaryCaption">Resumo da carteira e do trabalho comercial</p></div><button class="quiet-link" data-view="processos">Abrir detalhamento <span>→</span></button></div>
         <section class="kpi-grid" id="kpiGrid"></section>
-        <section class="meta-summary-grid" id="goalsSummary" aria-label="Resumo de metas"></section>
-        <section class="overview-grid"><article class="panel trend-panel"><div class="panel-heading"><div><h3>Ritmo da operação</h3><p>Processos por serviço</p></div></div><div class="service-bars" id="serviceBars"></div><div class="chart-foot"><span class="legend-dot blue"></span> Processos <span class="legend-dot orange"></span> Pendências por último contato</div></article>
+        <section class="overview-grid"><article class="panel trend-panel"><div class="panel-heading"><div><h3>Ritmo da operação</h3><p>Processos por serviço</p></div></div><div class="service-bars" id="serviceBars"></div><div class="chart-foot"><span class="legend-dot blue"></span> Processos <span class="legend-dot orange"></span> Metas pendentes confirmadas</div></article>
           <article class="panel attention-panel"><div class="panel-heading"><div><h3>Precisa de atenção</h3><p>Qualidade, marcações e contatos</p></div><button class="text-link" data-view="alertas" data-clear-attention="true">Ver todos →</button></div><div id="attentionList" class="attention-list"></div></article></section>
-        <section class="panel recent-panel"><div class="panel-heading"><div><h3>Atividade da carteira</h3><p>Registros mais recentes no recorte</p></div><button class="text-link" data-view="processos">Ver processos →</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th>CLIENTE / OPERADORA</th><th>SERVIÇO</th><th>STATUS</th><th>RESPONSÁVEL</th><th>SUPERVISÃO</th><th>ÚLTIMO CONTATO</th><th></th></tr></thead><tbody id="recentRows"></tbody></table></div></section>
+        <section class="panel recent-panel"><div class="panel-heading"><div><h3>Atividade da carteira</h3><p>Registros mais recentes no recorte</p></div><button class="text-link" data-view="processos">Ver processos →</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th>CLIENTE / OPERADORA</th><th>SERVIÇO</th><th>STATUS</th><th>RESPONSÁVEL</th><th>ÚLTIMO CONTATO</th><th></th></tr></thead><tbody id="recentRows"></tbody></table></div></section>
       </div>
       <div class="view-panel" id="view-credenciamento"></div><div class="view-panel" id="view-reajuste"></div><div class="view-panel" id="view-extensao"></div><div class="view-panel" id="view-aproximacao"></div><div class="view-panel" id="view-produtividade"></div><div class="view-panel" id="view-pendentes"></div><div class="view-panel" id="view-alertas"></div><div class="view-panel" id="view-processos"></div>
       <footer class="page-footer"><span>DUARTE <b>·</b> PRODUTIVIDADE COMERCIAL</span><span id="footerUpdated">Lendo fontes configuradas…</span></footer>
@@ -65,6 +58,6 @@
   </main>
 </div>
 <div class="mobile-scrim" id="scrim"></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/assets/data-service.js"></script><script src="/assets/dashboard-metrics.js"></script><script src="/assets/charts.js"></script><script src="/assets/app.js"></script>
+<script src="/assets/data-service.js"></script><script src="/assets/charts.js"></script><script src="/assets/app.js"></script>
 </body>
 </html>

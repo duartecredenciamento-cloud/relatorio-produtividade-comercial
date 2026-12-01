@@ -22,9 +22,9 @@ window.DataService = {
     if (!response.ok) throw new Error("Não foi possível salvar a revisão da marcação.");
     return response.json();
   },
-  async setSupervision(supervisionKey, supervisor) {
-    const response = await fetch("/api/supervision", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ supervision_key: supervisionKey, supervisor }) });
-    if (!response.ok) throw new Error("Não foi possível salvar a supervisão.");
+  async setGoal(service, target, period = "manual") {
+    const response = await fetch("/api/goals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ service, target, period }) });
+    if (!response.ok) throw new Error("Não foi possível salvar a meta.");
     return response.json();
   }
 };
