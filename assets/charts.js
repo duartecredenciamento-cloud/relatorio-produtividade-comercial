@@ -1,7 +1,7 @@
 (() => {
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const normalize = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
-  const inactive = status => ["NAO SE APLICA", "CLIENTE SEM INTERESSE", "AGUARDANDO EDITAIS"].some(term => normalize(status) === term || normalize(status).startsWith(term + " "));
+  const inactive = status => ["NAO SE APLICA", "CLIENTE SEM INTERESSE", "AGUARDANDO EDITAL", "AGUARDANDO EDITAIS", "DESCREDENCIADO", "DESCREDENCIADA"].some(term => normalize(status) === term || normalize(status).startsWith(term + " "));
   const completed = status => ["CONCLUIDO", "REALIZADO", "FINALIZADO", "IMPLANTADO", "JA CREDENCIADO"].some(term => normalize(status) === term || normalize(status).startsWith(term + " "));
   const finalizing = status => /AGUARDANDO CONTRATO|IMPLANTACAO/.test(normalize(status));
   const isFlow = (process, flow) => {
@@ -15,8 +15,8 @@
   const FLOW_LABELS = [
     ["FINALIZANDO", "Finalizando"],
     ["NAO FINALIZANDO", "Não finalizando"],
-    ["INATIVOS", "Inativos"],
-    ["CREDENCIADOS", "Credenciados"]
+    ["CREDENCIADOS", "Credenciados"],
+    ["INATIVOS", "Inativos"]
   ];
 
   function groupByClient(rows, predicate) {

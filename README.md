@@ -1,6 +1,6 @@
 # Duarte · Relatório de Produtividade Comercial
 
-Aplicação web em Python com painel HTML/CSS/JavaScript, abas operacionais, filtros, metas manuais, revisão de marcações e sincronização opcional de matrizes `.xlsm` do Google Drive.
+Aplicação web em Python com painel HTML/CSS/JavaScript, abas operacionais, filtros combinados, resumos de produtividade, revisão de marcações, supervisão persistida e sincronização opcional de matrizes `.xlsm` do Google Drive.
 
 ## Endereços e autenticação
 
@@ -29,11 +29,19 @@ Monte um volume persistente em `/data` e configure as variáveis privadas no ser
 
 Compartilhe a pasta oficial do Drive com a conta de serviço com permissão de leitura. Se as duas variáveis do Drive não estiverem configuradas, a aplicação usa apenas os arquivos já disponíveis no diretório de matrizes. O ciclo de leitura local mantém o intervalo padrão existente de 60 segundos e usa cache para não reabrir matrizes inalteradas.
 
-O volume persistente preserva `accounts.json`, `metas_manuais.csv`, `marcacoes_manuais.csv` e o estado da sincronização. Nenhum valor de segredo vem preenchido neste pacote.
+O volume persistente preserva `accounts.json`, `supervisoes_manuais.csv`, `marcacoes_manuais.csv` e o estado da sincronização. A supervisão usa uma chave normalizada de cliente compartilhada entre os serviços e não requer migração de banco de dados. Nenhum valor de segredo vem preenchido neste pacote.
 
 ## Execução local
 
 Instale Python 3.11 ou superior, execute `pip install -r requirements.txt` e inicie com `python app_server.py`. Para o primeiro acesso local, configure `DASHBOARD_USER` e `DASHBOARD_PASSWORD` no ambiente. O script `iniciar.ps1` também solicita credenciais e caminhos locais sem embutir senhas.
+
+## Filtros, resumos e supervisão
+
+Responsável, status, supervisão, prioridade, categoria e serviço aceitam várias opções por campo: marque e confirme em **OK**, ou descarte em **Cancelar**. Campos diferentes são combinados; cada valor aplicado pode ser removido individualmente, e a limpeza geral permanece disponível. A linha do tempo usa a coluna **último contato** do fluxo operacional e oferece intervalo por dias e seleção por mês, trimestre e ano. Registros sem último contato não entram em um período aplicado.
+
+Os resumos respeitam o recorte atual. A meta realizada segue a definição confirmada nesta conversa: status de processo concluído; pendentes por prazo são a parte em atraso dos processos ativos ainda em andamento. Concluídos e em andamento são percentuais do total ativo; inativos são percentuais do total considerado. Pendências percentuais consideram ativos não concluídos e mantêm a regra de prazo pelo último contato. Supervisões **ABRAÃO**, **BETHANIA**, **CRISTIANE** e **OPERAÇÃO** são persistidas em `APPDATA_DIR/supervisoes_manuais.csv` e compartilhadas entre serviços pela chave normalizada do cliente.
+
+A funcionalidade **Meta Manual**, seu armazenamento, cálculos exclusivos e endpoint foram removidos. As revisões manuais de marcação permanecem independentes da cor do status.
 
 ## Gráficos do credenciamento
 
@@ -41,21 +49,21 @@ Abra a página `/painelgeral.html` e selecione **Credenciamento** na navegação
 
 As categorias de fluxo seguem os status lidos das matrizes: inativos conforme a lista de estados já usada pelo sistema; credenciados conforme a classificação de concluídos; finalizando para “aguardando contrato” ou “implantação”; demais ativos não concluídos como “não finalizando”. Os gráficos são recalculados no recorte atual e não usam os totais estáticos da captura da planilha.
 
-A pasta de referência também contém dois gráficos na aba “METAS TOTAL”. Eles não foram replicados: o projeto não lê essas abas de fórmulas auxiliares e não possui os dados de metas diárias por responsável para recalculá-los sem assumir regras ou usar valores antigos.
+A planilha histórica anexada contém seis gráficos: quatro ligados ao Credenciamento (fluxo, clientes aguardando contrato e clientes em negociação) e dois ligados à aba “METAS TOTAL” (média de metas por dia e metas × realizadas × pendentes). Os quatro gráficos de Credenciamento são reproduzidos com os registros atuais e respeitam os filtros; os grupos inativos aparecem por último. Nos demais módulos, a distribuição por status apresenta quantidade e percentual. Os dois gráficos de metas não foram simulados: a série por dia, os alvos e as fórmulas dependem de intervalos e valores históricos que não existem nas matrizes operacionais atuais.
 
-## Nomes completos dos responsáveis
+## Responsáveis
 
-Os nomes abreviados do cadastro oficial foram normalizados para a lista enviada pela gestão: Dulcineia Pinheiro, Edvania Gomes, Felipe Vasconcelos, Julia Bono, Karine Martinez, Larissa Adriene, Niziane Lage e Silvana Carvalho. A associação usa apenas o primeiro nome exatamente normalizado e também consolida variações curtas/completas do mesmo nome, sem aproximar nomes de clientes.
+A associação usa o cadastro oficial de clientes, responsáveis e prioridades, normaliza acentos e espaços e não aproxima nomes de clientes. A apresentação do responsável conserva exatamente a grafia do cadastro; não completa sobrenomes nem expande abreviações sem referência confirmada. Registros sem correspondência segura permanecem como **Responsável não identificado** e são encaminhados para revisão. O cadastro real foi excluído do pacote; configure `RESPONSIBLES_FILE` com a fonte oficial em execução.
 
-Erick Viana e Maria Eduarda não aparecem no cadastro de responsáveis incluído na versão recebida. O sistema reconhece esses nomes quando estiverem registrados integralmente, mas não os atribui a clientes/processos sem a relação oficial correspondente.
+Na amostra anexada, a releitura de todas as **27 matrizes** encontrou **14.335 registros brutos**; a deduplicação pelos campos-chave do sistema manteve **14.026 registros** e removeu **309** ocorrências duplicadas nessa chave. **6.948** registros não tiveram correspondência segura de responsável. Essa falta de correspondência permanece sem atribuição. Os nomes confirmados no cadastro são oito primeiros nomes; nomes sugeridos em contexto anterior, mas ausentes da fonte, não foram usados para associar processos. A planilha de cadastro não foi incluída no ZIP por conter dados pessoais.
 
 ## Regras de prazo mantidas
 
-Foi preservada a regra existente no projeto: até 7 dias fica dentro do prazo e fora das metas pendentes; de 8 a 10 dias é laranja; acima de 10 dias é vermelho. O campo de bolinha não confirma o prazo automaticamente e pode continuar em revisão manual. As fórmulas das matrizes examinadas tratam vencimentos de contrato/reajuste em 60 dias; não foi encontrada nelas uma fórmula específica de meta pendente, então não se substituiu a regra já implementada.
+A classificação por data só entra nas metas pendentes depois de a marcação verde ser confirmada como “Sim”; o status do processo não confirma essa marca. Até 7 dias fica dentro do prazo; de 8 a 10 dias é laranja; acima de 10 dias é vermelho. A matriz operacional atual não tem coluna dedicada de bolinha, então itens sem revisão permanecem na fila de marcações a revisar; uma marca “Sim” sem data válida fica pendente para revisão. O status concluído é usado como meta realizada conforme a confirmação do usuário. A planilha histórica contém fórmulas de metas e vencimentos, mas suas séries não são a fonte operacional atual; por isso os gráficos históricos de metas não foram projetados como resultados atuais. A fórmula diária histórica depende de campos de marcação que não estão disponíveis nas matrizes operacionais.
 
 ## Testes
 
-Com as dependências instaladas, execute `python -m unittest discover -s tests -v` e `node tests/test_charts.js`. Os testes usam dados sintéticos e não precisam de matrizes reais, credenciais Google ou publicação.
+Com as dependências instaladas, execute `python -m unittest discover -s tests -v`, `node tests/test_charts.js` e `node tests/test_dashboard_metrics.js`. Os testes usam dados sintéticos e não precisam de matrizes reais, credenciais Google ou publicação.
 
 ## Proteção de dados
 

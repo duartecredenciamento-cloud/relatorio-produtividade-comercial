@@ -28,6 +28,7 @@ import pandas as pd
 from src.data_loader import (de_duplicate, list_matrix_files, read_aliases, read_manual_csv,
                              read_matrix, read_responsibles, stable_fingerprint)
 from src.rules import (SERVICES, add_responsible, calculate_pending, classify_indicator_records,
+                       supervision_key,
                        is_active, is_inactive, is_completed, is_card_or_partnership, make_quality,
                        norm_text, pending_records, service_summary)
 
@@ -36,8 +37,9 @@ DATA = BASE / "dados"
 APPDATA = Path(os.environ.get("APPDATA_DIR", str(BASE / "appdata")))
 APPDATA.mkdir(parents=True, exist_ok=True)
 LOG = APPDATA / "atualizacoes.log"
-GOALS = APPDATA / "metas_manuais.csv"
 MARKERS = APPDATA / "marcacoes_manuais.csv"
+SUPERVISIONS = APPDATA / "supervisoes_manuais.csv"
+SUPERVISION_OPTIONS = ("ABRAÃO", "BETHANIA", "CRISTIANE", "OPERAÇÃO")
 ALIASES = BASE / "aliases.csv"
 CONFIG = BASE / "config.json"
 
@@ -250,7 +252,7 @@ def iso(value):
         return None
 
 def empty_records():
-    return pd.DataFrame(columns=["record_id","client_code","client","insurance_id","operator","category","priority","source","source_row","service","status","service_operator_source","last_contact","detail","notes","marker_status","marker_evidence","contract_date","last_adjustment","responsible","client_match"])
+    return pd.DataFrame(columns=["record_id","client_code","client","insurance_id","operator","category","priority","source","source_row","service","status","service_operator_source","last_contact","detail","notes","marker_status","marker_evidence","contract_date","last_adjustment","responsible","client_match","source_supervisor","supervisor","supervision_key"])
 
 class DashboardStore:
     def __init__(self):
@@ -386,6 +388,11 @@ class DashboardStore:
         if not records.empty:
             records,self.duplicate_count=de_duplicate(records)
             records=add_responsible(records,self.roster,read_aliases(ALIASES))
+            records["supervision_key"] = records.apply(supervision_key, axis=1)
+            supervision_rows=read_manual_csv(SUPERVISIONS,["supervision_key","supervisor"])
+            supervision_map=dict(zip(supervision_rows.supervision_key.astype(str),supervision_rows.supervisor.astype(str))) if not supervision_rows.empty else {}
+            source_supervisors=records.get("source_supervisor",pd.Series("",index=records.index)).fillna("").astype(str)
+            records["supervisor"]=[supervision_map.get(str(key),source) for key,source in zip(records.supervision_key,source_supervisors)]
             overrides=read_manual_csv(MARKERS,["record_id","marcado"])
             if not overrides.empty:
                 ov=dict(zip(overrides.record_id,overrides.marcado))
@@ -413,14 +420,23 @@ class DashboardStore:
         rows.to_csv(MARKERS,index=False,encoding="utf-8-sig")
         self.rebuild()
 
-    def save_goal(self,service,target,period):
-        if service not in SERVICES: raise ValueError("Serviço inválido.")
-        if target is not None and (int(target)<0 or int(target)>10_000_000): raise ValueError("Meta fora do intervalo permitido.")
-        rows=read_manual_csv(GOALS,["service","target","period"])
-        rows=rows[rows.service.astype(str)!=service]
-        if target is not None: rows=pd.concat([rows,pd.DataFrame([{"service":service,"target":int(target),"period":str(period)[:50]}])],ignore_index=True)
-        rows.to_csv(GOALS,index=False,encoding="utf-8-sig")
+    def save_supervision(self, key, supervisor):
+        key=str(key or "").strip()[:512]
+        supervisor=str(supervisor or "").strip()
+        if not key:
+            raise ValueError("Registro de supervisão inválido.")
+        if supervisor and supervisor not in SUPERVISION_OPTIONS:
+            raise ValueError("Opção de supervisão inválida.")
+        rows=read_manual_csv(SUPERVISIONS,["supervision_key","supervisor"])
+        rows=rows[rows.supervision_key.astype(str)!=key]
+        if supervisor:
+            rows=pd.concat([rows,pd.DataFrame([{"supervision_key":key,"supervisor":supervisor}])],ignore_index=True)
+        SUPERVISIONS.parent.mkdir(parents=True,exist_ok=True)
+        tmp=SUPERVISIONS.with_name(SUPERVISIONS.name+".tmp")
+        rows.to_csv(tmp,index=False,encoding="utf-8-sig")
+        os.replace(tmp,SUPERVISIONS)
         self.rebuild()
+
 
     def snapshot(self, query):
         cacheable = not any((values or [""])[0] for values in query.values())
@@ -442,17 +458,13 @@ class DashboardStore:
         completed=active[active.status.map(is_completed)] if not active.empty else active
         pending=pending_records(records,cfg["pending_days"],now,cfg.get("pending_red_days",10)) if not records.empty else records
         services=[]
-        goals=read_manual_csv(GOALS,["service","target","period"])
-        goal_map={r.service:r for _,r in goals.iterrows()} if not goals.empty else {}
         for service in SERVICES:
             g=records[records.service==service] if not records.empty else records
             a=g[g.status.map(is_active)] if not g.empty else g
             c=a[a.status.map(is_completed)] if not a.empty else a
             p=pending[pending.service==service] if not pending.empty else pending
-            goal=goal_map.get(service)
-            target=int(float(goal.target)) if goal is not None and str(goal.target).strip() else None
             inactive=g[g.status.map(is_inactive)] if not g.empty else g
-            services.append({"key":service,"name":service,"active":len(a),"inactive":len(inactive),"completed":len(c),"inProgress":len(a)-len(c),"pending":len(p),"achieved":len(c),"target":target,"targetPeriod":str(goal.period) if goal is not None else None})
+            services.append({"key":service,"name":service,"active":len(a),"inactive":len(inactive),"completed":len(c),"inProgress":len(a)-len(c),"pending":len(p),"achieved":len(c)})
         indicators=classify_indicator_records(records)
         indicator_counts={k:{"count":len(v),"clients":int(v.client.nunique()) if not v.empty else 0} for k,v in indicators.items()}
         quality=make_quality(records,file_status,now,cfg["stale_contact_days"])
@@ -471,7 +483,9 @@ class DashboardStore:
         if not records.empty:
             for owner,g in records.groupby("responsible",dropna=False):
                 a=g[g.status.map(is_active)]; c=a[a.status.map(is_completed)]; p=pending[pending.responsible==owner] if not pending.empty else pending
-                owner_groups.append({"name":str(owner),"processes":len(a),"completed":len(c),"inProgress":len(a)-len(c),"pending":len(p),"clients":int(g.client.nunique())})
+                in_progress=a[~a.status.map(is_completed)]
+                pending_in_progress=p[~p.status.map(is_completed)] if not p.empty else p
+                owner_groups.append({"name":str(owner),"processes":len(g),"active":len(a),"completed":len(c),"inProgress":len(in_progress),"pending":len(p),"pendingInProgress":len(pending_in_progress),"completionRate":round(len(c)/len(a)*100,1) if len(a) else 0,"pendingRate":round(len(pending_in_progress)/len(in_progress)*100,1) if len(in_progress) else 0,"clients":int(g.client.nunique())})
             owner_groups.sort(key=lambda x:(x["name"]=="Responsável não identificado",x["name"].casefold()))
         priorities=[]
         cred=records[records.service=="CREDENCIAMENTO"] if not records.empty else records
@@ -481,16 +495,16 @@ class DashboardStore:
         mapped=[]
         for _,r in records.iterrows():
             age=(now-r.last_contact).days if r.get("last_contact") is not None and not pd.isna(r.get("last_contact")) else None
-            mapped.append({"recordId":str(r.get("record_id","")),"code":str(r.get("client_code") or r.get("insurance_id") or ""),"client":str(r.get("client") or ""),"operator":str(r.get("operator") or ""),"service":str(r.get("service") or ""),"category":str(r.get("category") or ""),"priority":str(r.get("priority") or ""),"status":str(r.get("status") or ""),"owner":str(r.get("responsible") or "Responsável não identificado"),"lastContact":iso(r.get("last_contact")),"days":age,"marker":str(r.get("marker_status") or "Revisar"),"pendingClass":str(r.get("pending_class") or ""),"source":str(r.get("source") or ""),"sourceRow":int(r.get("source_row") or 0),"notes":str(r.get("notes") or r.get("detail") or ""),"clientMatch":str(r.get("client_match") or "")})
+            mapped.append({"recordId":str(r.get("record_id","")),"code":str(r.get("client_code") or r.get("insurance_id") or ""),"client":str(r.get("client") or ""),"operator":str(r.get("operator") or ""),"service":str(r.get("service") or ""),"category":str(r.get("category") or ""),"priority":str(r.get("priority") or ""),"status":str(r.get("status") or ""),"owner":str(r.get("responsible") or "Responsável não identificado"),"supervisor":str(r.get("supervisor") or ""),"supervisionKey":str(r.get("supervision_key") or ""),"lastContact":iso(r.get("last_contact")),"days":age,"marker":str(r.get("marker_status") or "Revisar"),"pendingClass":str(r.get("pending_class") or ""),"source":str(r.get("source") or ""),"sourceRow":int(r.get("source_row") or 0),"notes":str(r.get("notes") or r.get("detail") or ""),"clientMatch":str(r.get("client_match") or "")})
         pending_ids={str(x) for x in pending.record_id} if not pending.empty else set()
         pending_mapped=[p for p in mapped if p["recordId"] in pending_ids]
-        all_opts={"owners":sorted({str(x) for x in all_records.get("responsible",[]) if str(x).strip()}),"priorities":sorted({str(x) for x in all_records.get("priority",[]) if str(x).strip()}),"categories":sorted({str(x) for x in all_records.get("category",[]) if str(x).strip()}),"services":list(SERVICES),"operators":sorted({str(x) for x in all_records.get("operator",[]) if str(x).strip()})}
+        all_opts={"owners":sorted({str(x) for x in all_records.get("responsible",[]) if str(x).strip()}),"priorities":sorted({str(x) for x in all_records.get("priority",[]) if str(x).strip()}),"categories":sorted({str(x) for x in all_records.get("category",[]) if str(x).strip()}),"services":list(SERVICES),"operators":sorted({str(x) for x in all_records.get("operator",[]) if str(x).strip()}),"statuses":sorted({str(x) for x in all_records.get("status",[]) if str(x).strip()}),"supervisors":sorted(set(SUPERVISION_OPTIONS)|{"Sem supervisão"}|{str(x).strip() for x in all_records.get("supervisor",[]) if str(x).strip()})}
         quality_rows=[]
         if not quality.empty:
             for _,r in quality.iterrows():
                 quality_rows.append({"type":str(r.get("tipo") or "Alerta"),"client":str(r.get("cliente") or ""),"operator":str(r.get("operadora") or ""),"service":str(r.get("serviço") or ""),"status":str(r.get("status") or ""),"lastContact":iso(r.get("último_contato")),"source":str(r.get("fonte") or ""),"detail":str(r.get("detalhe") or "")})
         updated=last_success.isoformat(timespec="seconds") if last_success else None
-        response={"mode":"live","statusLabel":"ATUALIZAÇÃO EM ANDAMENTO" if refreshing else ("MATRIZES · COM AVISOS" if last_error or any(f.get("error") or f.get("warnings") for f in file_status) else "MATRIZES · ATUALIZADAS"),"statusMessage":message,"updatedAt":updated,"referenceDate":now.isoformat(),"kpis":{"active":len(active),"inactive":int(records.status.map(is_inactive).sum()) if not records.empty else 0,"completed":len(completed),"inProgress":len(active)-len(completed),"pending":len(pending),"owners":len({x["name"] for x in owner_groups if x["name"]!="Responsável não identificado"}),"unassigned":sum(x["name"]=="Responsável não identificado" for x in owner_groups),"completionRate":round(len(completed)/len(active)*100) if len(active) else 0,"markerReview":sum(x["marker"]=="Revisar" for x in mapped)},"services":services,"processes":mapped,"pendingRecords":pending_mapped,"owners":owner_groups,"priorities":priorities,"indicators":indicator_counts,"quality":quality_rows,"qualitySummary":qrecords,"fileStatus":file_status,"filterOptions":all_opts,"config":{"pendingDays":cfg["pending_days"],"pendingRedDays":cfg.get("pending_red_days",10),"refreshSeconds":cfg["refresh_seconds"],"staleContactDays":cfg["stale_contact_days"]},"duplicates":duplicate_count}
+        response={"mode":"live","statusLabel":"ATUALIZAÇÃO EM ANDAMENTO" if refreshing else ("MATRIZES · COM AVISOS" if last_error or any(f.get("error") or f.get("warnings") for f in file_status) else "MATRIZES · ATUALIZADAS"),"statusMessage":message,"updatedAt":updated,"referenceDate":now.isoformat(),"kpis":{"active":len(active),"inactive":int(records.status.map(is_inactive).sum()) if not records.empty else 0,"completed":len(completed),"inProgress":len(active)-len(completed),"pending":len(pending),"owners":len({x["name"] for x in owner_groups if x["name"]!="Responsável não identificado"}),"unassigned":int((records.responsible=="Responsável não identificado").sum()) if not records.empty else 0,"completionRate":round(len(completed)/len(active)*100) if len(active) else 0,"markerReview":sum(x["marker"]=="Revisar" for x in mapped)},"services":services,"processes":mapped,"pendingRecords":pending_mapped,"owners":owner_groups,"priorities":priorities,"indicators":indicator_counts,"quality":quality_rows,"qualitySummary":qrecords,"fileStatus":file_status,"filterOptions":all_opts,"config":{"pendingDays":cfg["pending_days"],"pendingRedDays":cfg.get("pending_red_days",10),"refreshSeconds":cfg["refresh_seconds"],"staleContactDays":cfg["stale_contact_days"]},"duplicates":duplicate_count}
         if cacheable:
             with self.lock:
                 if not self.refreshing:
@@ -630,7 +644,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorize():return
         if parsed.path=="/api/session":return self.send_json({"authenticated":True})
         if parsed.path=="/api/dashboard":return self.send_json(STORE.snapshot(parse_qs(parsed.query)))
-        allowed={"assets/styles.css","assets/app.css","assets/data-service.js","assets/charts.js","assets/app.js"}
+        allowed={"assets/styles.css","assets/app.css","assets/data-service.js","assets/dashboard-metrics.js","assets/charts.js","assets/app.js"}
         relative=parsed.path.lstrip("/")
         if relative not in allowed:return self.send_json({"error":"Recurso não encontrado."},404)
         return self.send_file(relative)
@@ -734,8 +748,8 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path=="/api/marker":
                 STORE.mark(str(body.get("record_id","")),str(body.get("marked","")))
                 return self.send_json({"ok":True})
-            if parsed.path=="/api/goals":
-                STORE.save_goal(str(body.get("service","")),body.get("target"),str(body.get("period","manual")))
+            if parsed.path=="/api/supervision":
+                STORE.save_supervision(str(body.get("supervision_key","")),str(body.get("supervisor","")))
                 return self.send_json({"ok":True})
             return self.send_json({"error":"Endpoint não encontrado."},404)
         except KeyError:

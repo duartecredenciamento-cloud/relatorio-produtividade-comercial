@@ -20,6 +20,7 @@ ALIASES = {
     "operator": ["operadora", "nome operadora"],
     "category": ["categoria", "tipo categoria"],
     "priority": ["prioridade", "prioridade comercial"],
+    "supervision": ["supervisao", "supervisão", "supervisao comercial"],
     "cred_status": ["status credenciamento", "status cred"],
     "cred_operator": ["operador 1", "responsavel credenciamento", "responsavel pelo credenciamento", "operador credenciamento"],
     "cred_date": ["ult contato 1", "ultimo contato 1", "ult contato credenciamento", "ultimo contato credenciamento", "data ultimo contato credenciamento"],
@@ -124,6 +125,8 @@ def read_matrix(path: Path) -> dict:
         if header_row is None or score < 4:
             raise ValueError("Não foi possível localizar os cabeçalhos da matriz (linha 1–20).")
         columns = _map_headers(headers)
+        if "supervision" not in columns:
+            result["warnings"].append("Campo SUPERVISÃO ausente; a supervisão poderá ser atribuída manualmente sem alterar a matriz.")
         absent = sorted(REQUIRED_FIELDS - columns.keys())
         service_statuses = [f for f in SERVICES.values() if f[0] in columns]
         if absent:
@@ -168,6 +171,7 @@ def read_matrix(path: Path) -> dict:
                 "operator": operator,
                 "category": str(get("category", "") or "").strip(),
                 "priority": str(get("priority", "") or "").strip(),
+                "source_supervisor": str(get("supervision", "") or "").strip(),
                 "source": path.name,
                 "source_row": row_number,
                 "contract_date": _excel_date(get("contract_date")),

@@ -12,9 +12,11 @@ class RuleTests(unittest.TestCase):
     def test_pending_date_boundary_and_missing(self):
         today = date(2026, 1, 8)
         self.assertEqual(calculate_pending("Sim", today - timedelta(days=7), today, 7, 10), "Dentro do prazo")
-        self.assertEqual(calculate_pending("Revisar", today - timedelta(days=8), today, 7, 10), "META PENDENTE — LARANJA")
-        self.assertEqual(calculate_pending("Não", today - timedelta(days=10), today, 7, 10), "META PENDENTE — LARANJA")
+        self.assertEqual(calculate_pending("Sim", today - timedelta(days=8), today, 7, 10), "META PENDENTE — LARANJA")
+        self.assertEqual(calculate_pending("Sim", today - timedelta(days=10), today, 7, 10), "META PENDENTE — LARANJA")
         self.assertEqual(calculate_pending("Sim", today - timedelta(days=11), today, 7, 10), "META PENDENTE — VERMELHA")
+        self.assertEqual(calculate_pending("Revisar", today - timedelta(days=11), today, 7, 10), "MARCAÇÃO NÃO CONFIRMADA")
+        self.assertEqual(calculate_pending("Não", today - timedelta(days=11), today, 7, 10), "MARCAÇÃO NÃO CONFIRMADA")
         self.assertEqual(calculate_pending("Sim", None, today, 7, 10), "META PENDENTE — DATA NÃO INFORMADA")
 
     def test_normalization_and_inactive_statuses(self):
@@ -22,9 +24,11 @@ class RuleTests(unittest.TestCase):
         self.assertFalse(is_active("NÃO SE APLICA"))
         self.assertFalse(is_active("Cliente sem interesse"))
         self.assertFalse(is_active("Aguardando editais"))
+        self.assertFalse(is_active("Aguardando edital"))
+        self.assertTrue(is_inactive("Aguardando edital"))
         self.assertTrue(is_inactive("Cliente sem interesse"))
-        self.assertTrue(is_active("DESCREDENCIADO"))
-        self.assertFalse(is_inactive("DESCREDENCIADO"))
+        self.assertFalse(is_active("DESCREDENCIADO"))
+        self.assertTrue(is_inactive("DESCREDENCIADO"))
         self.assertTrue(is_active("EM NEGOCIAÇÃO"))
         self.assertTrue(is_card_or_partnership("Cartão de desconto"))
         self.assertTrue(is_card_or_partnership("PARCERIA"))
@@ -44,33 +48,20 @@ class RuleTests(unittest.TestCase):
         result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
         self.assertEqual(result.responsible.tolist(), ["Responsável Beta", "Responsável Gama", "Responsável Alfa"])
 
-    def test_official_responsible_names_expand_unambiguous_short_names(self):
-        expected = {
-            "Dulcineia": "Dulcineia Pinheiro",
-            "Edvânia": "Edvania Gomes",
-            "Erick Viana": "Erick Viana",
-            "Felipe": "Felipe Vasconcelos",
-            "Julia": "Julia Bono",
-            "Karine": "Karine Martinez",
-            "Larissa": "Larissa Adriene",
-            "Maria Eduarda": "Maria Eduarda",
-            "Niziane": "Niziane Lage",
-            "Silvana": "Silvana Carvalho",
-        }
-        for source, official in expected.items():
+    def test_responsible_display_uses_only_source_names(self):
+        for source in ("Dulcineia", "Edvânia", "Felipe", "Julia", "Karine", "Larissa", "Niziane", "Silvana", "Erick Viana", "Maria Eduarda", "Vitória Campos", "Layza"):
             with self.subTest(source=source):
-                self.assertEqual(canonical_responsible_name(source), official)
-        self.assertEqual(canonical_responsible_name("Responsável não identificado"), "Responsável não identificado")
+                self.assertEqual(canonical_responsible_name(source), source)
 
-    def test_short_and_full_name_variants_do_not_create_duplicate_owner(self):
+    def test_unconfirmed_short_and_full_name_variants_remain_unassigned(self):
         records = pd.DataFrame([{"client": "Cliente Exemplo", "priority": "REAJUSTE"}])
         roster = pd.DataFrame([
             {"client": "Cliente Exemplo", "responsible": "Dulcineia", "priority": "Todas as prioridades"},
             {"client": "Cliente Exemplo", "responsible": "Dulcineia Pinheiro", "priority": "Todas as prioridades"},
         ])
         result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
-        self.assertEqual(result.responsible.tolist(), ["Dulcineia Pinheiro"])
-        self.assertEqual(result.client_match.tolist(), ["Cadastro oficial"])
+        self.assertEqual(result.responsible.tolist(), ["Responsável não identificado"])
+        self.assertEqual(result.client_match.tolist(), ["Cadastro sem responsável único"])
 
     def test_matrix_quality_errors_keep_available_operator_even_without_records(self):
         files = [{"name": "matriz-teste.xlsm", "operator": "Operadora Teste", "error": "Falha de leitura", "warnings": ["Estrutura incompleta"]}]
