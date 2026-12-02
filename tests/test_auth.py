@@ -1,6 +1,4 @@
 import http.client
-import base64
-import io
 import json
 import os
 import shutil
@@ -69,9 +67,12 @@ class AuthFlowTests(unittest.TestCase):
                 status, _, body = self.request("GET", path)
                 self.assertEqual(status, 200)
                 self.assertTrue(body)
-        status, headers, _ = self.request("GET", "/painelgeral.html")
-        self.assertEqual(status, 303)
-        self.assertEqual(headers.get("Location"), "/login.html")
+        private_pages = ("/painelgeral.html", "/resumo.html", "/credenciamento.html", "/reajuste.html", "/extensao.html", "/aproximacao.html", "/produtividade.html", "/pendentes.html", "/alertas.html", "/processos.html")
+        for path in private_pages:
+            with self.subTest(path=path):
+                status, headers, _ = self.request("GET", path)
+                self.assertEqual(status, 303)
+                self.assertEqual(headers.get("Location"), "/login.html")
         for method, path, body in (
             ("GET", "/api/dashboard", None),
             ("GET", "/api/session", None),
@@ -89,7 +90,7 @@ class AuthFlowTests(unittest.TestCase):
         self.assertIn("Usuário ou senha incorretos", payload.decode())
         status, headers, payload = self.request("POST", "/api/login", {"username": self.admin_user, "password": self.admin_password}, https=True)
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(payload)["redirect"], "/painelgeral.html")
+        self.assertEqual(json.loads(payload)["redirect"], "/resumo.html")
         set_cookie = headers["Set-Cookie"]
         self.assertIn("HttpOnly", set_cookie)
         self.assertIn("SameSite=Strict", set_cookie)
@@ -97,10 +98,10 @@ class AuthFlowTests(unittest.TestCase):
         cookie = set_cookie.split(";", 1)[0]
         status, headers, _ = self.request("GET", "/", cookie=cookie)
         self.assertEqual(status, 303)
-        self.assertEqual(headers.get("Location"), "/painelgeral.html")
+        self.assertEqual(headers.get("Location"), "/resumo.html")
         status, headers, body = self.request("GET", "/login.html", cookie=cookie)
         self.assertEqual(status, 303)
-        self.assertEqual(headers.get("Location"), "/painelgeral.html")
+        self.assertEqual(headers.get("Location"), "/resumo.html")
         status, _, body = self.request("GET", "/painelgeral.html", cookie=cookie)
         self.assertEqual(status, 200)
         html = body.decode()
@@ -118,27 +119,16 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(headers.get("Location"), "/login.html")
         self.assertEqual(self.request("GET", "/api/dashboard", cookie=cookie)[0], 401)
 
-    def test_responsible_upload_requires_session_and_updates_private_roster(self):
-        from openpyxl import Workbook
-        self.assertEqual(self.request("POST", "/api/responsibles/upload", {"contentBase64":""})[0], 401)
-        status, headers, _ = self.request("POST", "/api/login", {"username":self.admin_user,"password":self.admin_password})
+    def test_all_module_pages_require_and_accept_session(self):
+        paths = ("/resumo.html", "/credenciamento.html", "/reajuste.html", "/extensao.html", "/aproximacao.html", "/produtividade.html", "/pendentes.html", "/alertas.html", "/processos.html")
+        status, headers, _ = self.request("POST", "/api/login", {"username": self.admin_user, "password": self.admin_password})
         self.assertEqual(status, 200)
-        cookie = headers["Set-Cookie"].split(";",1)[0]
-        workbook = Workbook()
-        sheet = workbook.active
-        sheet.append(["Cliente", "Responsável pela gestão comercial", "PRIORIDADE"])
-        sheet.append(["CLIENTE TESTE", "Pessoa Teste", "Todas as PRIORIDADES"])
-        stream = io.BytesIO()
-        workbook.save(stream)
-        encoded = base64.b64encode(stream.getvalue()).decode("ascii")
-        target = _TEST_DATA / "responsaveis_teste.xlsx"
-        with patch.dict(os.environ, {"RESPONSIBLES_FILE":str(target)}):
-            status, _, body = self.request("POST", "/api/responsibles/upload", {"contentBase64":encoded}, cookie=cookie)
-            self.assertEqual(status, 202, body.decode())
-            self.assertTrue(target.is_file())
-            self.assertEqual(app_server.STORE.roster.iloc[0]["client"], "CLIENTE TESTE")
-            self.assertEqual(app_server.STORE.roster.iloc[0]["responsible"], "Pessoa Teste")
-        self.request("POST", "/api/logout", cookie=cookie)
+        cookie = headers["Set-Cookie"].split(";", 1)[0]
+        for path in paths:
+            with self.subTest(path=path):
+                status, _, body = self.request("GET", path, cookie=cookie)
+                self.assertEqual(status, 200)
+                self.assertIn("data-view=", body.decode())
 
     def test_invite_required_and_account_password_is_hashed(self):
         user = "user_" + uuid.uuid4().hex[:10]
@@ -150,7 +140,7 @@ class AuthFlowTests(unittest.TestCase):
         payload["inviteCode"] = self.invite_code
         status, headers, body = self.request("POST", "/api/register", payload)
         self.assertEqual(status, 201)
-        self.assertEqual(json.loads(body)["redirect"], "/painelgeral.html")
+        self.assertEqual(json.loads(body)["redirect"], "/resumo.html")
         account_text = app_server._ACCOUNTS_FILE.read_text(encoding="utf-8")
         self.assertNotIn(password, account_text)
         self.assertNotIn(self.invite_code, account_text)

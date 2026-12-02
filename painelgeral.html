@@ -5,23 +5,23 @@
   <meta name="theme-color" content="#071326"><meta name="description" content="Painel protegido de produtividade comercial Duarte">
   <title>Duarte · Produtividade Comercial</title><link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/app.css">
 </head>
-<body>
+<body data-view="resumo">
 <div class="app-shell">
   <aside class="sidebar" id="sidebar">
-    <a class="brand" href="#resumo" aria-label="Duarte, início"><img class="brand-logo" src="/assets/brand-logo.png" alt="Duarte"><span><strong>PRODUTIVIDADE<span>.</span></strong><small>INTELIGÊNCIA COMERCIAL</small></span></a>
+    <a class="brand" href="/resumo.html" aria-label="Duarte, início"><img class="brand-logo" src="/assets/brand-logo.png" alt="Duarte"><span><strong>PRODUTIVIDADE<span>.</span></strong><small>INTELIGÊNCIA COMERCIAL</small></span></a>
     <div class="side-caption">WORKSPACE</div>
     <nav class="nav-list" aria-label="Navegação principal">
-      <button class="nav-item active" data-view="resumo"><span class="nav-icon">◫</span>Resumo executivo</button>
+      <a class="nav-item active" href="/resumo.html" data-view="resumo"><span class="nav-icon">◫</span>Resumo executivo</a>
       <div class="nav-caption">OPERAÇÃO</div>
-      <button class="nav-item" data-view="credenciamento"><span class="nav-icon">◎</span>Credenciamento</button>
-      <button class="nav-item" data-view="reajuste"><span class="nav-icon">↗</span>Reajuste</button>
-      <button class="nav-item" data-view="extensao"><span class="nav-icon">⇥</span>Extensão</button>
-      <button class="nav-item" data-view="aproximacao"><span class="nav-icon">⌁</span>Aproximação</button>
+      <a class="nav-item" href="/credenciamento.html" data-view="credenciamento"><span class="nav-icon">◎</span>Credenciamento</a>
+      <a class="nav-item" href="/reajuste.html" data-view="reajuste"><span class="nav-icon">↗</span>Reajuste</a>
+      <a class="nav-item" href="/extensao.html" data-view="extensao"><span class="nav-icon">⇥</span>Extensão</a>
+      <a class="nav-item" href="/aproximacao.html" data-view="aproximacao"><span class="nav-icon">⌁</span>Aproximação</a>
       <div class="nav-caption">GESTÃO</div>
-      <button class="nav-item" data-view="produtividade"><span class="nav-icon">▥</span>Produtividade</button>
-      <button class="nav-item" data-view="pendentes"><span class="nav-icon">◷</span>Metas pendentes <span class="nav-count" id="pendingNav">0</span></button>
-      <button class="nav-item" data-view="alertas"><span class="nav-icon">△</span>Alertas &amp; qualidade <span class="nav-dot"></span></button>
-      <button class="nav-item" data-view="processos"><span class="nav-icon">☷</span>Detalhamento</button>
+      <a class="nav-item" href="/produtividade.html" data-view="produtividade"><span class="nav-icon">▥</span>Produtividade</a>
+      <a class="nav-item" href="/pendentes.html" data-view="pendentes"><span class="nav-icon">◷</span>Metas pendentes <span class="nav-count" id="pendingNav">0</span></a>
+      <a class="nav-item" href="/alertas.html" data-view="alertas"><span class="nav-icon">△</span>Alertas &amp; qualidade <span class="nav-dot"></span></a>
+      <a class="nav-item" href="/processos.html" data-view="processos"><span class="nav-icon">☷</span>Detalhamento</a>
     </nav>
     <div class="sidebar-bottom">
       <div class="source-card"><div class="source-card-top"><span class="status-lamp" id="connectionLamp"></span><span id="sourceMode">CARREGANDO DADOS</span></div><p id="sourceUpdated">Iniciando leitura das matrizes.</p><button class="source-action" data-action="refresh">Atualizar agora <span>↻</span></button></div>
@@ -34,7 +34,6 @@
     </header>
     <div class="content-wrap">
       <div class="global-filterbar panel" id="globalFilters" aria-label="Filtros globais">
-        <div class="multi-filter" data-multi-filter="client"></div>
         <div class="multi-filter" data-multi-filter="owner"></div>
         <div class="multi-filter" data-multi-filter="status"></div>
         <div class="multi-filter" data-multi-filter="supervisor"></div>

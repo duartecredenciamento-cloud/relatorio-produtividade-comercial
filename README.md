@@ -4,10 +4,11 @@ Aplicação web em Python com painel HTML/CSS/JavaScript, abas operacionais, fil
 
 ## Endereços e autenticação
 
-- `/` encaminha para `/login.html` sem sessão válida e para `/painelgeral.html` com sessão válida.
+- `/` encaminha para `/login.html` sem sessão válida e para `/resumo.html` com sessão válida.
 - `/login.html` é a tela de acesso e cadastro por convite.
-- `/painelgeral.html` e as APIs que entregam dados do painel exigem sessão válida no servidor.
-- Login e cadastro válidos levam a `/painelgeral.html`. O botão **Sair** invalida a sessão no servidor.
+- Cada módulo possui página protegida própria: `/resumo.html`, `/credenciamento.html`, `/reajuste.html`, `/extensao.html`, `/aproximacao.html`, `/produtividade.html`, `/pendentes.html`, `/alertas.html` e `/processos.html`.
+- `/painelgeral.html` permanece como endereço legado compatível e renderiza o resumo. Todas as páginas dos módulos e APIs com dados exigem sessão válida no servidor.
+- Login e cadastro levam a `/resumo.html`. `/painelgeral.html` continua funcionando como endereço antigo. O menu navega entre as páginas independentes, e **Sair** invalida a sessão no servidor.
 - As sessões usam token aleatório em cookie `HttpOnly`, `SameSite=Strict` e `Secure` quando executado com `PORT` (Railway) ou quando HTTPS é indicado pelo proxy. A validade é de 8 horas.
 - O login administrativo vem exclusivamente de `DASHBOARD_USER` e `DASHBOARD_PASSWORD`. Contas criadas armazenam apenas hash PBKDF2 com salt aleatório no `APPDATA_DIR`.
 - O cadastro só aceita convite fornecido por `DASHBOARD_INVITE_CODE`; sem essa variável, fica fechado. O código não é enviado à interface pelo servidor.
@@ -37,7 +38,7 @@ Instale Python 3.11 ou superior, execute `pip install -r requirements.txt` e ini
 
 ## Filtros, resumos e supervisão
 
-Cliente, responsável, status, supervisão, prioridade, categoria e serviço aceitam várias opções por campo: marque e confirme em **OK**, ou descarte em **Cancelar**. Campos diferentes são combinados; cada valor aplicado pode ser removido individualmente, e a limpeza geral permanece disponível. A linha do tempo usa a coluna **último contato** do fluxo operacional e oferece intervalo por dias e seleção por mês, trimestre e ano. Registros sem último contato não entram em um período aplicado.
+Responsável, status, supervisão, prioridade, categoria e serviço aceitam várias opções por campo: marque e confirme em **OK**, ou descarte em **Cancelar**. Campos diferentes são combinados; cada valor aplicado pode ser removido individualmente, e a limpeza geral permanece disponível. A linha do tempo usa a coluna **último contato** do fluxo operacional e oferece intervalo por dias e seleção por mês, trimestre e ano. Registros sem último contato não entram em um período aplicado.
 
 Os resumos respeitam o recorte atual. A meta realizada segue a definição confirmada nesta conversa: status de processo concluído; pendentes por prazo são a parte em atraso dos processos ativos ainda em andamento. Concluídos e em andamento são percentuais do total ativo; inativos são percentuais do total considerado. Pendências percentuais consideram ativos não concluídos e mantêm a regra de prazo pelo último contato. Supervisões **ABRAÃO**, **BETHANIA**, **CRISTIANE** e **OPERAÇÃO** são persistidas em `APPDATA_DIR/supervisoes_manuais.csv` e compartilhadas entre serviços pela chave normalizada do cliente.
 
@@ -45,7 +46,7 @@ A funcionalidade **Meta Manual**, seu armazenamento, cálculos exclusivos e endp
 
 ## Gráficos do credenciamento
 
-Abra a página `/painelgeral.html` e selecione **Credenciamento** na navegação lateral. A área de gráficos aparece logo abaixo dos indicadores do módulo e inclui o gráfico de fluxo operacional, “Aguardando contrato × cliente” e “Em negociação × cliente”; as fatias, legendas e barras são clicáveis e aplicam filtros removíveis pela barra global.
+Abra `/credenciamento.html` (ou use a navegação lateral em qualquer página). A área de gráficos aparece logo abaixo dos indicadores do módulo e inclui o gráfico de fluxo operacional, “Aguardando contrato × cliente” e “Em negociação × cliente”; as fatias, legendas e barras são clicáveis e aplicam filtros removíveis pela barra global.
 
 As categorias de fluxo seguem os status lidos das matrizes: inativos conforme a lista de estados já usada pelo sistema; credenciados conforme a classificação de concluídos; finalizando para “aguardando contrato” ou “implantação”; demais ativos não concluídos como “não finalizando”. Os gráficos são recalculados no recorte atual e não usam os totais estáticos da captura da planilha.
 
@@ -55,7 +56,7 @@ A planilha histórica anexada contém seis gráficos: quatro ligados ao Credenci
 
 A associação usa o cadastro oficial de clientes, responsáveis e prioridades, normaliza acentos e espaços e aceita apenas nome exato ou uma correspondência única pelo nome oficial completo como frase (por exemplo, nome oficial seguido de uma filial na matriz). Não usa distância textual nem aproximações ambíguas. A apresentação conserva a grafia do cadastro e não completa sobrenomes. Registros sem correspondência segura permanecem como **Responsável não identificado** e vão para revisão. O cadastro real foi excluído do pacote por conter dados pessoais; configure `RESPONSIBLES_FILE` com a fonte oficial em armazenamento privado.
 
-Na amostra anexada, a releitura de **27 matrizes** encontrou **14.335 registros brutos**; a deduplicação pelos campos-chave manteve **14.026** e removeu **309 duplicatas nessa chave**. Com o cadastro anexado e as correspondências únicas pelo nome oficial, **11.454** registros receberam responsável e **2.572** continuam sem correspondência segura. O cadastro contém oito nomes curtos e não completamos sobrenomes. A captura atual da produção indica que o cadastro oficial não foi carregado: a aplicação mostra zero responsáveis identificados e os registros sem atribuição. Após implantar esta versão, use **Selecionar e enviar Excel** no aviso do painel e escolha `clientes_credenciamento_responsaveis.xlsx`; o servidor valida as colunas Cliente, Responsável e Prioridade e salva o cadastro diretamente no caminho privado já definido por `RESPONSIBLES_FILE`. Não é necessário usar terminal, copiar o arquivo manualmente para `/data` nem configurar outra variável de Drive. O endpoint exige sessão autenticada e limita o arquivo a 10 MB. O cadastro real permanece fora do ZIP por conter dados pessoais.
+Na amostra anexada, a releitura de **27 matrizes** encontrou **14.335 registros brutos**; a deduplicação pelos campos-chave manteve **14.026** e removeu **309 duplicatas nessa chave**. Com o cadastro anexado e as correspondências únicas pelo nome oficial, **11.454** registros receberam responsável e **2.572** continuam sem correspondência segura. O cadastro contém oito nomes curtos e não completamos sobrenomes. A captura atual da produção indica que o cadastro oficial não foi carregado: a aplicação mostra zero responsáveis identificados e os registros sem atribuição. No Railway, configure `RESPONSIBLES_FILE` para o arquivo Excel oficial em armazenamento privado e solicite nova leitura; o ZIP não contém esse cadastro por conter dados pessoais, e nenhuma alteração foi feita no Railway.
 
 ## Regras de prazo mantidas
 

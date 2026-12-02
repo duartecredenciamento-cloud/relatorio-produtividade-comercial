@@ -22,7 +22,7 @@
     return (rows||[]).filter(row=>{
       const hay=[row.client,row.operator,row.service,row.category,row.priority,row.status,row.owner,row.supervisor,row.code,row.source].join(" ").toLocaleLowerCase("pt-BR");
       const matches=(field,value)=>!(multi[field]||[]).length||multi[field].includes(value);
-      return (!q||hay.includes(q))&&matches("owner",row.owner||"Responsável não identificado")&&matches("status",row.status||"Sem status")&&matches("supervisor",row.supervisor||"Sem supervisão")&&matches("priority",row.priority||"Sem prioridade")&&matches("category",row.category||"Sem categoria")&&matches("service",row.service||"")&&matches("client",row.client||"Cliente não informado")&&(!op||String(row.operator||"").toLocaleLowerCase("pt-BR").includes(op))&&matchesTimeline(row,timeline);
+      return (!q||hay.includes(q))&&matches("owner",row.owner||"Responsável não identificado")&&matches("status",row.status||"Sem status")&&matches("supervisor",row.supervisor||"Sem supervisão")&&matches("priority",row.priority||"Sem prioridade")&&matches("category",row.category||"Sem categoria")&&matches("service",row.service||"")&&(!op||String(row.operator||"").toLocaleLowerCase("pt-BR").includes(op))&&matchesTimeline(row,timeline);
     });
   }
   function processSummary(rows) {

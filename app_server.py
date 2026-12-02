@@ -505,7 +505,7 @@ class DashboardStore:
             mapped.append({"recordId":str(r.get("record_id","")),"code":str(r.get("client_code") or r.get("insurance_id") or ""),"client":str(r.get("client") or ""),"operator":str(r.get("operator") or ""),"service":str(r.get("service") or ""),"category":str(r.get("category") or ""),"priority":str(r.get("priority") or ""),"status":str(r.get("status") or ""),"owner":str(r.get("responsible") or "Responsável não identificado"),"supervisor":str(r.get("supervisor") or ""),"supervisionKey":str(r.get("supervision_key") or ""),"lastContact":iso(r.get("last_contact")),"days":age,"marker":str(r.get("marker_status") or "Revisar"),"pendingClass":str(r.get("pending_class") or ""),"source":str(r.get("source") or ""),"sourceRow":int(r.get("source_row") or 0),"notes":str(r.get("notes") or r.get("detail") or ""),"clientMatch":str(r.get("client_match") or "")})
         pending_ids={str(x) for x in pending.record_id} if not pending.empty else set()
         pending_mapped=[p for p in mapped if p["recordId"] in pending_ids]
-        all_opts={"owners":sorted({str(x) for x in all_records.get("responsible",[]) if str(x).strip()}),"priorities":sorted({str(x) for x in all_records.get("priority",[]) if str(x).strip()}),"categories":sorted({str(x) for x in all_records.get("category",[]) if str(x).strip()}),"services":list(SERVICES),"operators":sorted({str(x) for x in all_records.get("operator",[]) if str(x).strip()}),"statuses":sorted({str(x) for x in all_records.get("status",[]) if str(x).strip()}),"supervisors":sorted(set(SUPERVISION_OPTIONS)|{"Sem supervisão"}|{str(x).strip() for x in all_records.get("supervisor",[]) if str(x).strip()}),"clients":sorted({str(x).strip() for x in all_records.get("client",[]) if str(x).strip()})}
+        all_opts={"owners":sorted({str(x) for x in all_records.get("responsible",[]) if str(x).strip()}),"priorities":sorted({str(x) for x in all_records.get("priority",[]) if str(x).strip()}),"categories":sorted({str(x) for x in all_records.get("category",[]) if str(x).strip()}),"services":list(SERVICES),"operators":sorted({str(x) for x in all_records.get("operator",[]) if str(x).strip()}),"statuses":sorted({str(x) for x in all_records.get("status",[]) if str(x).strip()}),"supervisors":sorted(set(SUPERVISION_OPTIONS)|{"Sem supervisão"}|{str(x).strip() for x in all_records.get("supervisor",[]) if str(x).strip()})}
         quality_rows=[]
         if not quality.empty:
             for _,r in quality.iterrows():
@@ -541,49 +541,6 @@ def filter_records(df,query):
     return out
 
 STORE=DashboardStore()
-
-
-def save_responsibles_upload(content: bytes) -> int:
-    """Validate and atomically store an uploaded official roster in its configured private path."""
-    if not content or len(content) > 10 * 1024 * 1024:
-        raise ValueError("O arquivo está vazio ou ultrapassa o limite de 10 MB.")
-    destination = resolve(load_config()["responsibles_file"])
-    if destination.suffix.casefold() != ".xlsx":
-        raise ValueError("RESPONSIBLES_FILE precisa apontar para um arquivo .xlsx.")
-    temporary = destination.with_name(destination.name + ".upload-part")
-    try:
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary.write_bytes(content)
-        try:
-            with zipfile.ZipFile(temporary) as workbook:
-                if workbook.testzip() is not None:
-                    raise ValueError("Arquivo Excel inválido.")
-        except (OSError, zipfile.BadZipFile) as exc:
-            raise ValueError("O arquivo enviado não é uma planilha Excel válida.") from exc
-        try:
-            roster, _ = read_responsibles(temporary)
-        except Exception as exc:
-            raise ValueError("Não consegui ler as colunas Cliente, Responsável e Prioridade. Verifique o arquivo Excel enviado.") from exc
-        if roster.empty:
-            raise ValueError("A planilha não contém linhas válidas de clientes e responsáveis.")
-        os.replace(temporary, destination)
-        fingerprint = stable_fingerprint(destination, settle_seconds=.05, retries=2)
-        with STORE.lock:
-            STORE.roster = roster
-            STORE.roster_fp = fingerprint
-            STORE.snapshot_cache = None
-            STORE.file_status = [f for f in STORE.file_status if Path(str(f.get("name", ""))).name != destination.name]
-            STORE.file_status.append({"name": destination.name, "operator": "", "state": "Cadastro oficial atualizado", "rows": len(roster), "error": "", "warnings": []})
-        STORE.rebuild()
-        STORE.last_message = "Cadastro oficial de responsáveis atualizado pelo painel."
-        STORE.last_error = ""
-        return len(roster)
-    finally:
-        try:
-            temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
-
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "DuarteDashboard"
@@ -679,18 +636,19 @@ class Handler(BaseHTTPRequestHandler):
         parsed=urlparse(self.path)
         if parsed.path=="/api/health":return self.send_json({"ok":True,"refreshing":STORE.refreshing,"updatedAt":STORE.last_success.isoformat(timespec="seconds") if STORE.last_success else None})
         if parsed.path=="/":
-            destination="/painelgeral.html" if self.has_session() and self._auth_configured() else "/login.html"
+            destination="/resumo.html" if self.has_session() and self._auth_configured() else "/login.html"
             return self._redirect(destination)
         if parsed.path=="/login":return self._redirect("/login.html",301)
         if parsed.path=="/login.html":
-            if self.has_session() and self._auth_configured():return self._redirect("/painelgeral.html")
+            if self.has_session() and self._auth_configured():return self._redirect("/resumo.html")
             return self.send_file("login.html")
         if parsed.path in {"/assets/login.css","/assets/login.js","/assets/brand-logo.png"}:
             return self.send_file(parsed.path.lstrip("/"))
-        if parsed.path=="/painelgeral.html":
+        page_files={"/painelgeral.html":"painelgeral.html","/resumo.html":"resumo.html","/credenciamento.html":"credenciamento.html","/reajuste.html":"reajuste.html","/extensao.html":"extensao.html","/aproximacao.html":"aproximacao.html","/produtividade.html":"produtividade.html","/pendentes.html":"pendentes.html","/alertas.html":"alertas.html","/processos.html":"processos.html"}
+        if parsed.path in page_files:
             if not self.has_session():return self._redirect("/login.html")
             if not self._auth_configured():return self.send_json({"error":"Acesso indisponível: o administrador precisa configurar as credenciais do painel."},503)
-            return self.send_file("painelgeral.html")
+            return self.send_file(page_files[parsed.path])
         if not self.authorize():return
         if parsed.path=="/api/session":return self.send_json({"authenticated":True})
         if parsed.path=="/api/dashboard":return self.send_json(STORE.snapshot(parse_qs(parsed.query)))
@@ -725,7 +683,7 @@ class Handler(BaseHTTPRequestHandler):
         with _sessions_lock:_sessions[token]={"expires":now+_SESSION_TTL,"username":username}
         secure="; Secure" if self._secure_cookie() else ""
         cookie=f"{_SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={_SESSION_TTL}{secure}"
-        return self.send_json({"ok":True,"redirect":"/painelgeral.html"},200,{"Set-Cookie":cookie})
+        return self.send_json({"ok":True,"redirect":"/resumo.html"},200,{"Set-Cookie":cookie})
     def register(self):
         if not self._auth_configured():
             return self.send_json({"error":"O administrador precisa configurar as credenciais do painel antes do cadastro."},503)
@@ -777,7 +735,7 @@ class Handler(BaseHTTPRequestHandler):
         secure="; Secure" if self._secure_cookie() else ""
         cookie=f"{_SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={_SESSION_TTL}{secure}"
         with _login_attempts_lock:_login_attempts.pop(ip,None)
-        return self.send_json({"ok":True,"redirect":"/painelgeral.html"},201,{"Set-Cookie":cookie})
+        return self.send_json({"ok":True,"redirect":"/resumo.html"},201,{"Set-Cookie":cookie})
     def do_POST(self):
         parsed=urlparse(self.path)
         if parsed.path=="/api/login":return self.login()
@@ -787,22 +745,6 @@ class Handler(BaseHTTPRequestHandler):
             with _sessions_lock:_sessions.pop(token,None)
             secure="; Secure" if self._secure_cookie() else ""
             return self.send_json({"ok":True},200,{"Set-Cookie":f"{_SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{secure}"})
-        if parsed.path=="/api/responsibles/upload":
-            if not self.authorize():return
-            try:
-                n=int(self.headers.get("Content-Length","0"))
-                if n<=0 or n>14*1024*1024:return self.send_json({"error":"Envie uma planilha .xlsx com até 10 MB."},413)
-                body=json.loads(self.rfile.read(n))
-                encoded=str(body.get("contentBase64", ""))
-                if len(encoded)>14*1024*1024:return self.send_json({"error":"Arquivo excede o limite permitido."},413)
-                content=base64.b64decode(encoded, validate=True)
-                count=save_responsibles_upload(content)
-                return self.send_json({"ok":True,"rows":count,"message":"Cadastro validado e atualizado."},202)
-            except (ValueError, json.JSONDecodeError) as exc:
-                return self.send_json({"error":str(exc) or "Não foi possível ler o arquivo enviado."},400)
-            except Exception as exc:
-                logger.warning("Upload do cadastro de responsáveis não concluído (%s).", type(exc).__name__)
-                return self.send_json({"error":"Não foi possível salvar o cadastro. Confira o armazenamento persistente e tente novamente."},500)
         if not self.authorize():return
         try:
             n=int(self.headers.get("Content-Length","0"))
