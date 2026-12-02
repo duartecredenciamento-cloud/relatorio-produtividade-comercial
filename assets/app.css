@@ -200,3 +200,39 @@
 .flow-chart-layout[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.chart-card,.donut-arc,.flow-legend-item{transition:none}}
 
+/* Quadros de metas realizadas e pendentes por responsável e por cliente. */
+.goal-breakdown-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0 0 19px}
+.goal-breakdown-panel{min-width:0;overflow:hidden;border-color:#40bde82b;background:linear-gradient(145deg,#10243a,#0a192c 75%);box-shadow:inset 0 1px #ffffff08,0 12px 30px #02081324}
+.goal-breakdown-panel .panel-heading{margin-bottom:12px}
+.goal-breakdown-panel .panel-heading h3{color:#eff7ff}
+.goal-breakdown-panel .panel-heading p{max-width:48ch}
+.goal-breakdown-scroll{max-height:390px;overflow:auto;overscroll-behavior:contain;scrollbar-color:#385675 #0a1729}
+.goal-breakdown-table{width:100%;min-width:475px;border-collapse:separate;border-spacing:0;font-size:9px}
+.goal-breakdown-table th{position:sticky;top:0;z-index:1;padding:9px 8px;background:#10243a;color:#8fa9c3;text-align:right;font-size:8px;letter-spacing:.35px;white-space:nowrap}
+.goal-breakdown-table th:first-child,.goal-breakdown-table td:first-child{text-align:left}
+.goal-breakdown-table td{padding:8px;border-top:1px solid #ffffff0b;color:#c5d4e5;text-align:right;vertical-align:middle}
+.goal-breakdown-table tbody tr:hover td{background:#40bde80a}
+.goal-breakdown-table .goal-name{max-width:170px;overflow-wrap:anywhere;color:#d9e7f5;font-weight:600}
+.goal-breakdown-table .goal-metric{min-width:70px;color:#f4f8fc;font-size:10px;font-weight:700;white-space:nowrap}
+.goal-breakdown-table .goal-metric small{display:block;margin-top:3px;color:#829ab4;font-size:8px;font-weight:500}
+.goal-breakdown-table .goal-metric.goal-done{color:#69dfad}
+.goal-breakdown-table .goal-metric.goal-pending{color:#ffc16e}
+.goal-breakdown-table tfoot td{position:sticky;bottom:0;border-top:1px solid #40bde83c;background:#0c2035;color:#f1f6fc;font-weight:700}
+.goal-breakdown-note{margin:9px 1px 0;color:#8198b2;font-size:8px;line-height:1.55}
+.goal-breakdown-note b{color:#b8cce0}
+@media(max-width:950px){.goal-breakdown-grid{grid-template-columns:1fr}}
+@media(max-width:520px){
+  .goal-breakdown-scroll{max-height:390px;overflow-x:hidden;overflow-y:auto}
+  .goal-breakdown-table{display:block!important;width:100%;min-width:0;border-spacing:0}
+  .goal-breakdown-table thead{display:none!important}
+  .goal-breakdown-table tbody,.goal-breakdown-table tfoot{display:grid!important;gap:8px}
+  .goal-breakdown-table tr{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;padding:8px 9px;border:1px solid #ffffff12;border-radius:9px;background:#0b1b2d}
+  .goal-breakdown-table td{display:block!important;min-width:0;padding:6px 3px;border:0;text-align:left!important;white-space:normal!important}
+  .goal-breakdown-table td:first-child{grid-column:1/-1;max-width:none;padding-bottom:8px;border-bottom:1px solid #ffffff12}
+  .goal-breakdown-table td:not(:first-child)::before{display:block;margin-bottom:4px;content:attr(data-label);color:#829ab4;font-size:7px;font-weight:500;line-height:1.3}
+  .goal-breakdown-table .goal-metric{min-width:0;font-size:10px}
+  .goal-breakdown-table .goal-metric small{font-size:8px}
+  .goal-breakdown-table tfoot td{position:static;background:transparent}
+  .goal-breakdown-table tfoot tr{border-color:#40bde83c;background:#0c2035}
+}
+

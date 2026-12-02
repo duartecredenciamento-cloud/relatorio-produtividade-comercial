@@ -126,6 +126,17 @@
     return filterType?`<button${attrs}><span class="kpi-top">${safe(label)}<span class="kpi-icon ${tone}">${icon}</span></span><span class="kpi-value">${display}</span><span class="kpi-foot">${foot}</span></button>`:`<article${attrs}><div class="kpi-top">${safe(label)}<span class="kpi-icon ${tone}">${icon}</span></div><div class="kpi-value">${display}</div><div class="kpi-foot">${foot}</div></article>`;
   }
 
+  function renderGoalBreakdowns(rows, summary){
+    const host=$("#goalBreakdowns");if(!host)return;
+    const renderTable=(title,description,field,label)=>{
+      const groups=DuarteMetrics.goalBreakdown(rows,field);
+      const totals={total:summary.active,completed:summary.completed,pending:summary.overdue};
+      const rate=(count,total)=>DuarteMetrics.pct(count,total);
+      return `<section class="panel goal-breakdown-panel"><div class="panel-heading"><div><h3>${title}</h3><p>${description}</p></div></div><div class="goal-breakdown-scroll"><table class="goal-breakdown-table"><thead><tr><th>${label}</th><th>Total de metas</th><th>Realizadas</th><th>Pendentes*</th></tr></thead><tbody>${groups.map(item=>`<tr><td class="goal-name">${safe(item.name)}</td><td class="goal-metric" data-label="Total de metas">${fmt(item.total)}<small>100%</small></td><td class="goal-metric goal-done" data-label="Realizadas">${fmt(item.completed)}<small>${fmt(item.completedRate)}%</small></td><td class="goal-metric goal-pending" data-label="Pendentes*">${fmt(item.pending)}<small>${fmt(item.pendingRate)}%</small></td></tr>`).join("")||`<tr><td colspan="4"><div class="empty-note">Sem metas ativas neste recorte.</div></td></tr>`}</tbody><tfoot><tr><td>Total do recorte</td><td class="goal-metric" data-label="Total de metas">${fmt(totals.total)}<small>100%</small></td><td class="goal-metric goal-done" data-label="Realizadas">${fmt(totals.completed)}<small>${fmt(rate(totals.completed,totals.total))}%</small></td><td class="goal-metric goal-pending" data-label="Pendentes*">${fmt(totals.pending)}<small>${fmt(rate(totals.pending,totals.total))}%</small></td></tr></tfoot></table></div><p class="goal-breakdown-note"><b>* Pendentes:</b> processos em andamento cujo último contato ultrapassou 7 dias ou está sem data. Percentuais calculados sobre o total de metas ativas do grupo.</p></section>`;
+    };
+    host.innerHTML=renderTable("Metas por responsável","Realizadas e pendências na carteira de cada responsável.","owner","Responsável")+renderTable("Metas por cliente","Realizadas e pendências na carteira de cada cliente.","client","Cliente");
+  }
+
   function renderKpis(){
     if(!$("#kpiGrid"))return;
     const rows=filtered(),m=DuarteMetrics.processSummary(rows);
@@ -138,6 +149,7 @@
     ].join("");
     $("#pendingNav").textContent=fmt(m.overdue);$("#referenceDate").textContent=`Referência: ${dateFmt(data.referenceDate)}`;$("#summaryCaption").textContent=`${fmt(m.total)} registros no filtro · ${fmt(data.fileStatus?.filter(x=>!x.error).length||0)} arquivo(s) válidos`;
     $("#goalsSummary").innerHTML=`<article class="goal-summary-card goal-done"><span>Metas realizadas</span><b>${fmt(m.completed)}</b><small>${fmt(m.completedRate)}% do total ativo · ${fmt(m.active)} considerado(s)</small></article><article class="goal-summary-card goal-pending"><span>Metas pendentes</span><b>${fmt(m.overdue)}</b><small>${fmt(m.pendingRate)}% das metas em andamento · ${fmt(m.pendingDenominator)} considerado(s)</small></article><article class="goal-summary-card goal-total"><span>Total de metas considerado</span><b>${fmt(m.active)}</b><small>Processos ativos; inativos não entram nesta base</small></article>`;
+    renderGoalBreakdowns(rows,m);
   }
 
 

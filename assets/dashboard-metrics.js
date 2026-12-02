@@ -49,7 +49,25 @@
       pendingRate: pct(item.pending, item.inProgress) }))
       .sort((a,b) => (a.name === "Responsável não identificado") - (b.name === "Responsável não identificado") || a.name.localeCompare(b.name, "pt-BR"));
   }
-  const api = { pct, processSummary, ownerSummary, active, inactive, completed, overdue, filterProcesses, matchesTimeline };
+  function goalBreakdown(rows, field) {
+    const groups = new Map();
+    const missing = field === "owner" ? "Responsável não identificado" : "Cliente não informado";
+    for (const row of rows || []) {
+      if (!active(row)) continue;
+      const name = String(row[field] || missing).trim() || missing;
+      if (!groups.has(name)) groups.set(name, { name, total: 0, completed: 0, pending: 0 });
+      const item = groups.get(name);
+      item.total++;
+      if (completed(row)) item.completed++;
+      else if (overdue(row)) item.pending++;
+    }
+    return [...groups.values()].map(item => ({
+      ...item,
+      completedRate: pct(item.completed, item.total),
+      pendingRate: pct(item.pending, item.total),
+    })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"));
+  }
+  const api = { pct, processSummary, ownerSummary, goalBreakdown, active, inactive, completed, overdue, filterProcesses, matchesTimeline };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.DuarteMetrics = api;
 })();
