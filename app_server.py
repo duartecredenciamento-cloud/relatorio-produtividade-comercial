@@ -636,19 +636,20 @@ class Handler(BaseHTTPRequestHandler):
         parsed=urlparse(self.path)
         if parsed.path=="/api/health":return self.send_json({"ok":True,"refreshing":STORE.refreshing,"updatedAt":STORE.last_success.isoformat(timespec="seconds") if STORE.last_success else None})
         if parsed.path=="/":
-            destination="/resumo.html" if self.has_session() and self._auth_configured() else "/login.html"
+            destination="/painelgeral.html" if self.has_session() and self._auth_configured() else "/login.html"
             return self._redirect(destination)
         if parsed.path=="/login":return self._redirect("/login.html",301)
         if parsed.path=="/login.html":
-            if self.has_session() and self._auth_configured():return self._redirect("/resumo.html")
+            if self.has_session() and self._auth_configured():return self._redirect("/painelgeral.html")
             return self.send_file("login.html")
         if parsed.path in {"/assets/login.css","/assets/login.js","/assets/brand-logo.png"}:
             return self.send_file(parsed.path.lstrip("/"))
-        page_files={"/painelgeral.html":"painelgeral.html","/resumo.html":"resumo.html","/credenciamento.html":"credenciamento.html","/reajuste.html":"reajuste.html","/extensao.html":"extensao.html","/aproximacao.html":"aproximacao.html","/produtividade.html":"produtividade.html","/pendentes.html":"pendentes.html","/alertas.html":"alertas.html","/processos.html":"processos.html"}
-        if parsed.path in page_files:
+        module_aliases={"/resumo.html":"resumo","/credenciamento.html":"credenciamento","/reajuste.html":"reajuste","/extensao.html":"extensao","/aproximacao.html":"aproximacao","/produtividade.html":"produtividade","/pendentes.html":"pendentes","/alertas.html":"alertas","/processos.html":"processos"}
+        if parsed.path in {"/painelgeral.html", *module_aliases}:
             if not self.has_session():return self._redirect("/login.html")
             if not self._auth_configured():return self.send_json({"error":"Acesso indisponível: o administrador precisa configurar as credenciais do painel."},503)
-            return self.send_file(page_files[parsed.path])
+            if parsed.path in module_aliases:return self._redirect(f"/painelgeral.html#{module_aliases[parsed.path]}")
+            return self.send_file("painelgeral.html")
         if not self.authorize():return
         if parsed.path=="/api/session":return self.send_json({"authenticated":True})
         if parsed.path=="/api/dashboard":return self.send_json(STORE.snapshot(parse_qs(parsed.query)))
@@ -683,7 +684,7 @@ class Handler(BaseHTTPRequestHandler):
         with _sessions_lock:_sessions[token]={"expires":now+_SESSION_TTL,"username":username}
         secure="; Secure" if self._secure_cookie() else ""
         cookie=f"{_SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={_SESSION_TTL}{secure}"
-        return self.send_json({"ok":True,"redirect":"/resumo.html"},200,{"Set-Cookie":cookie})
+        return self.send_json({"ok":True,"redirect":"/painelgeral.html"},200,{"Set-Cookie":cookie})
     def register(self):
         if not self._auth_configured():
             return self.send_json({"error":"O administrador precisa configurar as credenciais do painel antes do cadastro."},503)
@@ -735,7 +736,7 @@ class Handler(BaseHTTPRequestHandler):
         secure="; Secure" if self._secure_cookie() else ""
         cookie=f"{_SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={_SESSION_TTL}{secure}"
         with _login_attempts_lock:_login_attempts.pop(ip,None)
-        return self.send_json({"ok":True,"redirect":"/resumo.html"},201,{"Set-Cookie":cookie})
+        return self.send_json({"ok":True,"redirect":"/painelgeral.html"},201,{"Set-Cookie":cookie})
     def do_POST(self):
         parsed=urlparse(self.path)
         if parsed.path=="/api/login":return self.login()

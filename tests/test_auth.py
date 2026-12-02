@@ -87,7 +87,7 @@ class AuthFlowTests(unittest.TestCase):
         self.assertIn("Usuário ou senha incorretos", payload.decode())
         status, headers, payload = self.request("POST", "/api/login", {"username": self.admin_user, "password": self.admin_password}, https=True)
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(payload)["redirect"], "/resumo.html")
+        self.assertEqual(json.loads(payload)["redirect"], "/painelgeral.html")
         set_cookie = headers["Set-Cookie"]
         self.assertIn("HttpOnly", set_cookie)
         self.assertIn("SameSite=Strict", set_cookie)
@@ -95,11 +95,14 @@ class AuthFlowTests(unittest.TestCase):
         cookie = set_cookie.split(";", 1)[0]
         status, headers, _ = self.request("GET", "/", cookie=cookie)
         self.assertEqual(status, 303)
-        self.assertEqual(headers.get("Location"), "/resumo.html")
+        self.assertEqual(headers.get("Location"), "/painelgeral.html")
+        status, headers, _ = self.request("GET", "/credenciamento.html", cookie=cookie)
+        self.assertEqual(status, 303)
+        self.assertEqual(headers.get("Location"), "/painelgeral.html#credenciamento")
         status, headers, body = self.request("GET", "/login.html", cookie=cookie)
         self.assertEqual(status, 303)
-        self.assertEqual(headers.get("Location"), "/resumo.html")
-        status, _, body = self.request("GET", "/resumo.html", cookie=cookie)
+        self.assertEqual(headers.get("Location"), "/painelgeral.html")
+        status, _, body = self.request("GET", "/painelgeral.html", cookie=cookie)
         self.assertEqual(status, 200)
         html = body.decode()
         for path in ("/assets/styles.css", "/assets/app.css", "/assets/data-service.js", "/assets/charts.js", "/assets/app.js", "/assets/brand-logo.png"):
@@ -111,7 +114,7 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(status, 200)
         status, _, _ = self.request("POST", "/api/logout", cookie=cookie)
         self.assertEqual(status, 200)
-        status, headers, _ = self.request("GET", "/resumo.html", cookie=cookie)
+        status, headers, _ = self.request("GET", "/painelgeral.html", cookie=cookie)
         self.assertEqual(status, 303)
         self.assertEqual(headers.get("Location"), "/login.html")
         self.assertEqual(self.request("GET", "/api/dashboard", cookie=cookie)[0], 401)
@@ -126,16 +129,16 @@ class AuthFlowTests(unittest.TestCase):
         payload["inviteCode"] = self.invite_code
         status, headers, body = self.request("POST", "/api/register", payload)
         self.assertEqual(status, 201)
-        self.assertEqual(json.loads(body)["redirect"], "/resumo.html")
+        self.assertEqual(json.loads(body)["redirect"], "/painelgeral.html")
         account_text = app_server._ACCOUNTS_FILE.read_text(encoding="utf-8")
         self.assertNotIn(password, account_text)
         self.assertNotIn(self.invite_code, account_text)
         cookie = headers["Set-Cookie"].split(";", 1)[0]
-        self.assertEqual(self.request("GET", "/resumo.html", cookie=cookie)[0], 200)
+        self.assertEqual(self.request("GET", "/painelgeral.html", cookie=cookie)[0], 200)
         self.request("POST", "/api/logout", cookie=cookie)
         status, headers, _ = self.request("POST", "/api/login", {"username": user, "password": password})
         self.assertEqual(status, 200)
-        self.assertEqual(self.request("GET", "/resumo.html", cookie=headers["Set-Cookie"].split(";", 1)[0])[0], 200)
+        self.assertEqual(self.request("GET", "/painelgeral.html", cookie=headers["Set-Cookie"].split(";", 1)[0])[0], 200)
 
 
 if __name__ == "__main__":
