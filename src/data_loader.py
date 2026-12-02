@@ -16,6 +16,7 @@ from .rules import SERVICES, norm_text, norm_key
 ALIASES = {
     "client_code": ["cod", "codigo cliente", "código cliente"],
     "client": ["cliente", "nome cliente"],
+    "supervisor": ["supervisao", "supervisor", "supervisao comercial"],
     "insurance_id": ["id", "id operadora"],
     "operator": ["operadora", "nome operadora"],
     "category": ["categoria", "tipo categoria"],
@@ -166,6 +167,7 @@ def read_matrix(path: Path) -> dict:
                 "client": client,
                 "insurance_id": str(get("insurance_id", "") or "").strip(),
                 "operator": operator,
+                "source_supervisor": str(get("supervisor", "") or "").strip(),
                 "category": str(get("category", "") or "").strip(),
                 "priority": str(get("priority", "") or "").strip(),
                 "source": path.name,
@@ -215,6 +217,7 @@ def read_responsibles(path: Path) -> tuple[pd.DataFrame, list[str]]:
     mapping = {}
     for target, possible in {
         "client": ["cliente", "nome cliente"],
+    "supervisor": ["supervisao", "supervisor", "supervisao comercial"],
         "responsible": ["responsavel pela gestao comercial", "responsavel", "gestor"],
         "priority": ["prioridade", "escopo prioridade"],
     }.items():

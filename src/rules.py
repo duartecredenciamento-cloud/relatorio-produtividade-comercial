@@ -217,7 +217,7 @@ def make_quality(records: pd.DataFrame, files: list[dict], today: date, days: in
                 rows.append({"tipo": "Data de contato ausente ou inválida", "cliente": r.client, "operadora": r.operator,
                              "serviço": r.service, "status": r.status, "último_contato": None,
                              "fonte": r.source, "detalhe": "Verificar a coluna ÚLTIMO CONTATO correspondente ao serviço"})
-            elif is_active(r.status) and (today - pd.Timestamp(r.last_contact).date()).days > days:
+            elif is_active(r.status) and not is_completed(r.status) and (today - pd.Timestamp(r.last_contact).date()).days > days:
                 age = (today - pd.Timestamp(r.last_contact).date()).days
                 rows.append({"tipo": "Contato antigo (sem inferir falta de atividade externa)", "cliente": r.client,
                              "operadora": r.operator, "serviço": r.service, "status": r.status,
@@ -239,10 +239,10 @@ def pending_records(records: pd.DataFrame, days: int, today: date | None = None,
     today = today or date.today()
     if records.empty:
         return records.copy()
-    out = records[records.status.map(is_active)].copy()
+    out = records[records.status.map(lambda status: is_active(status) and not is_completed(status))].copy()
     out["pending_class"] = [calculate_pending(mark, dt, today, days, red_days)
                             for mark, dt in zip(out.marker_status, out.last_contact)]
-    return out[out.pending_class.isin({"META PENDENTE — LARANJA", "META PENDENTE — VERMELHA"})]
+    return out[out.pending_class.isin({"META PENDENTE — LARANJA", "META PENDENTE — VERMELHA", "META PENDENTE — DATA NÃO INFORMADA"})]
 
 
 def indicator_name_records(indicators: dict[str, pd.DataFrame]) -> pd.DataFrame:

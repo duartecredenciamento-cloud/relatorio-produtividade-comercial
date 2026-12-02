@@ -74,6 +74,7 @@ class AuthFlowTests(unittest.TestCase):
             ("GET", "/api/dashboard", None),
             ("GET", "/api/session", None),
             ("POST", "/api/refresh", {}),
+            ("POST", "/api/responsibles", {"filename": "roster.xlsx", "content_base64": ""}),
             ("POST", "/api/marker", {"record_id": "x", "marked": "Sim"}),
             ("POST", "/api/goals", {"service": "CREDENCIAMENTO", "target": 1}),
         ):

@@ -6,6 +6,7 @@ from pathlib import Path
 from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs, urlparse
 import base64
+import binascii
 import csv
 import gzip
 import hmac
@@ -238,6 +239,58 @@ def load_config():
     cfg["stale_contact_days"] = max(0, int(cfg.get("stale_contact_days", 7)))
     cfg["port"] = max(1024, min(65535, int(cfg.get("port", 8765))))
     return cfg
+
+def install_responsibles_upload(payload: dict) -> dict:
+    """Validate and atomically replace the private responsible roster."""
+    filename = str(payload.get("filename", "")).strip()
+    if Path(filename).name != filename or Path(filename).suffix.casefold() != ".xlsx":
+        raise ValueError("Selecione uma planilha .xlsx válida.")
+    encoded = str(payload.get("content_base64", ""))
+    if not encoded or len(encoded) > 7_000_000:
+        raise ValueError("A planilha está vazia ou excede o limite de 5 MB.")
+    try:
+        content = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("O conteúdo recebido não é uma planilha válida.") from exc
+    if not content or len(content) > 5 * 1024 * 1024:
+        raise ValueError("A planilha está vazia ou excede o limite de 5 MB.")
+    target = resolve(load_config()["responsibles_file"])
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".upload.tmp.xlsx")
+    try:
+        temporary.write_bytes(content)
+        try:
+            roster, _ = read_responsibles(temporary)
+        except Exception as exc:
+            raise ValueError("A planilha não pôde ser lida ou não tem os cabeçalhos esperados.") from exc
+        if roster.empty:
+            raise ValueError("A planilha não contém associações válidas de Cliente, Responsável e Prioridade.")
+        # Refuse contradictory duplicate mappings rather than resolving them silently.
+        from src.rules import norm_key, norm_text
+        grouped = roster.groupby([roster.client.map(norm_key), roster.priority.map(norm_text)])
+        for _, group in grouped:
+            if group.responsible.map(norm_key).nunique() > 1:
+                raise ValueError("A planilha contém responsáveis conflitantes para o mesmo cliente e prioridade.")
+        try:
+            os.chmod(temporary, 0o600)
+        except OSError:
+            pass
+        os.replace(temporary, target)
+        STORE.roster = roster
+        stat = target.stat()
+        STORE.roster_fp = (stat.st_size, stat.st_mtime_ns)
+        STORE.rebuild()
+        with STORE.lock:
+            STORE.snapshot_cache = None
+        logger.info("Cadastro de responsáveis atualizado por usuário autenticado; linhas=%s.", len(roster))
+        return {"ok": True, "rows": len(roster), "filename": filename}
+    except Exception:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
 
 def resolve(value):
     p = Path(str(value).strip().strip('"'))
@@ -618,7 +671,7 @@ class Handler(BaseHTTPRequestHandler):
         path=(BASE/relative).resolve()
         if not path.is_file() or BASE not in path.parents:return self.send_json({"error":"Recurso não encontrado."},404)
         payload=path.read_bytes(); mime=mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        self.send_response(200);self.send_header("Content-Type",mime+("; charset=utf-8" if mime.startswith("text/") or "javascript" in mime else ""));self.send_header("Content-Length",str(len(payload)));self.send_header("Cache-Control","private, max-age=3600" if relative.startswith("assets/") else "no-store, max-age=0");self.send_header("Pragma","no-cache");self.send_header("X-Content-Type-Options","nosniff");self.send_header("Referrer-Policy","strict-origin-when-cross-origin");self.send_header("X-Frame-Options","DENY");self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload)
+        self.send_response(200);self.send_header("Content-Type",mime+("; charset=utf-8" if mime.startswith("text/") or "javascript" in mime else ""));self.send_header("Content-Length",str(len(payload)));self.send_header("Cache-Control","private, no-cache, must-revalidate" if relative.startswith("assets/") else "no-store, max-age=0");self.send_header("Pragma","no-cache");self.send_header("X-Content-Type-Options","nosniff");self.send_header("Referrer-Policy","strict-origin-when-cross-origin");self.send_header("X-Frame-Options","DENY");self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload)
     def authorize(self):
         if not self._auth_configured():
             self.send_json({"error":"Acesso indisponível: o administrador precisa configurar as credenciais do painel."},503)
@@ -749,8 +802,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorize():return
         try:
             n=int(self.headers.get("Content-Length","0"))
-            if n<0 or n>20000:return self.send_json({"error":"Requisição muito grande."},413)
+            limit = 8_000_000 if parsed.path=="/api/responsibles" else 20000
+            if n<0 or n>limit:return self.send_json({"error":"Requisição muito grande."},413)
             body=json.loads(self.rfile.read(n) or b"{}")
+            if parsed.path=="/api/responsibles":
+                return self.send_json(install_responsibles_upload(body))
             if parsed.path=="/api/refresh":
                 threading.Thread(target=STORE.refresh,kwargs={"force":True},daemon=True).start()
                 return self.send_json({"ok":True,"message":"Atualização iniciada."},202)
