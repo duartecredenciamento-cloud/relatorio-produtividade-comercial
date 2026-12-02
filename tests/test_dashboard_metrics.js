@@ -25,6 +25,8 @@ const dataset=[
  {client:"C4",status:"EM NEGOCIAÇÃO",owner:"Ana",service:"REAJUSTE",supervisor:"",lastContact:null}
 ];
 assert.deepEqual(metrics.filterProcesses(dataset,{multi:{owner:["Ana","Bruno"],service:["REAJUSTE"],supervisor:["ABRAÃO"]}}).map(x=>x.client),["C1"]);
+assert.deepEqual(metrics.filterProcesses(dataset,{multi:{client:["C1","C3"],service:["REAJUSTE","EXTENSÃO"]}}).map(x=>x.client),["C1","C3"]);
+assert.deepEqual(metrics.filterProcesses(dataset,{multi:{client:["C1"],owner:["Bruno"]}}),[]);
 assert.deepEqual(metrics.filterProcesses(dataset,{timeline:{mode:"month",values:["2026-01","2026-02"]}}).map(x=>x.client),["C1","C2"]);
 assert.deepEqual(metrics.filterProcesses(dataset,{timeline:{mode:"quarter",values:["2026-Q2"]}}).map(x=>x.client),["C3"]);
 assert.deepEqual(metrics.filterProcesses(dataset,{timeline:{mode:"year",values:["2026"]}}).map(x=>x.client),["C1","C2","C3"]);

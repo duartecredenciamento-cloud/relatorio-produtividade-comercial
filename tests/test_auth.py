@@ -1,4 +1,6 @@
 import http.client
+import base64
+import io
 import json
 import os
 import shutil
@@ -115,6 +117,28 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(status, 303)
         self.assertEqual(headers.get("Location"), "/login.html")
         self.assertEqual(self.request("GET", "/api/dashboard", cookie=cookie)[0], 401)
+
+    def test_responsible_upload_requires_session_and_updates_private_roster(self):
+        from openpyxl import Workbook
+        self.assertEqual(self.request("POST", "/api/responsibles/upload", {"contentBase64":""})[0], 401)
+        status, headers, _ = self.request("POST", "/api/login", {"username":self.admin_user,"password":self.admin_password})
+        self.assertEqual(status, 200)
+        cookie = headers["Set-Cookie"].split(";",1)[0]
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(["Cliente", "Responsável pela gestão comercial", "PRIORIDADE"])
+        sheet.append(["CLIENTE TESTE", "Pessoa Teste", "Todas as PRIORIDADES"])
+        stream = io.BytesIO()
+        workbook.save(stream)
+        encoded = base64.b64encode(stream.getvalue()).decode("ascii")
+        target = _TEST_DATA / "responsaveis_teste.xlsx"
+        with patch.dict(os.environ, {"RESPONSIBLES_FILE":str(target)}):
+            status, _, body = self.request("POST", "/api/responsibles/upload", {"contentBase64":encoded}, cookie=cookie)
+            self.assertEqual(status, 202, body.decode())
+            self.assertTrue(target.is_file())
+            self.assertEqual(app_server.STORE.roster.iloc[0]["client"], "CLIENTE TESTE")
+            self.assertEqual(app_server.STORE.roster.iloc[0]["responsible"], "Pessoa Teste")
+        self.request("POST", "/api/logout", cookie=cookie)
 
     def test_invite_required_and_account_password_is_hashed(self):
         user = "user_" + uuid.uuid4().hex[:10]
