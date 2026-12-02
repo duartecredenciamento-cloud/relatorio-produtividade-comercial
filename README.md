@@ -8,6 +8,6 @@ Instale Python 3.11+, dependências de `requirements.txt`, defina `DASHBOARD_USE
 
 ## Filtros e desempenho
 
-Os filtros globais, inclusive Cliente, permanecem ao alternar entre módulos. A seleção múltipla só é aplicada ao confirmar em OK e combina campos distintos. Os dados são carregados uma vez por sessão do painel; as áreas são renderizadas localmente, enquanto atualizações do servidor continuam sendo verificadas em segundo plano.
+Os filtros globais, inclusive Cliente, ficam na barra compartilhada e permanecem ao alternar entre módulos. A seleção múltipla só é aplicada ao confirmar em OK e combina campos distintos. O recorte também atualiza os indicadores e alertas de qualidade do Resumo e da área de Alertas. Os dados são carregados uma vez por sessão do painel; as áreas são renderizadas localmente, enquanto atualizações do servidor continuam sendo verificadas em segundo plano.
 
 Sem migração de banco. O pacote não inclui matrizes reais, cadastro de responsáveis, credenciais, logs ou caches. Testes: `python -m unittest discover -s tests -v`, `node tests/test_charts.js`, `node tests/test_client_filter.js`. A integração ao vivo com Drive/Railway depende das credenciais do ambiente publicado.

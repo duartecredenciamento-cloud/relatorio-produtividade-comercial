@@ -49,6 +49,17 @@
       pendingRate: pct(item.pending, item.inProgress) }))
       .sort((a,b) => (a.name === "Responsável não identificado") - (b.name === "Responsável não identificado") || a.name.localeCompare(b.name, "pt-BR"));
   }
+  function filterQualityRows(qualityRows, filteredProcesses) {
+    const key = row => JSON.stringify([
+      row.client, row.operator, row.service, row.status, row.lastContact, row.source,
+    ].map(value => String(value || "").trim().toLocaleLowerCase("pt-BR")));
+    const processKeys = new Set((filteredProcesses || []).map(key));
+    return (qualityRows || []).filter(row => {
+      // Alertas de arquivo sem cliente são gerais; os alertas de processo seguem o recorte.
+      if (!String(row.client || "").trim()) return true;
+      return processKeys.has(key(row));
+    });
+  }
   function goalBreakdown(rows, field) {
     const groups = new Map();
     const missing = field === "owner" ? "Responsável não identificado" : "Cliente não informado";
@@ -67,7 +78,7 @@
       pendingRate: pct(item.pending, item.total),
     })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"));
   }
-  const api = { pct, processSummary, ownerSummary, goalBreakdown, active, inactive, completed, overdue, filterProcesses, matchesTimeline };
+  const api = { pct, processSummary, ownerSummary, goalBreakdown, active, inactive, completed, overdue, filterProcesses, filterQualityRows, matchesTimeline };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.DuarteMetrics = api;
 })();
