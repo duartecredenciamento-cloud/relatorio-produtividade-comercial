@@ -1,29 +1,27 @@
-# Ambientes, caches e binários de Python
+# Python e ambientes locais
 __pycache__/
 *.py[cod]
 .venv/
 venv/
 .pytest_cache/
 
-# Segredos e variáveis locais
+# Segredos e configurações locais
 .env
 .env.*
 !.env.example
 *.pem
 *.key
-*service-account*.json
-credentials*.json
+*.json
+!config.json
 
-# Dados operacionais e arquivos de trabalho
+# Dados operacionais e arquivos de execução
 appdata/*
 !appdata/.gitkeep
-dados/*
-!dados/.gitkeep
 dados/matrizes/*
 !dados/matrizes/.gitkeep
-*.xlsx
-*.xlsm
-*.xls
+dados/*.xlsx
+dados/*.xlsm
+dados/*.xls
 **/~$*
 *.log
 *.tmp

@@ -4,7 +4,7 @@ INÍCIO
 - Instale as dependências com `pip install -r requirements.txt`.
 - Configure DASHBOARD_USER e DASHBOARD_PASSWORD no ambiente.
 - Execute `python app_server.py` ou use iniciar.ps1 no Windows.
-- Abra /login.html; após o acesso, o sistema abre /resumo.html. Cada módulo tem seu próprio endereço HTML; /painelgeral.html continua compatível como endereço antigo.
+- Abra /login.html; após o acesso, o painel fica em /painelgeral.html.
 
 DADOS E SEGREDOS
 Este pacote não inclui matrizes, cadastro de responsáveis, logs, senhas nem chave de serviço. Mantenha esses itens no armazenamento privado ou configure-os como variáveis de ambiente. No Railway, use o volume persistente e as variáveis descritas no README.md.

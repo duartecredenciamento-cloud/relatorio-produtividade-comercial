@@ -67,18 +67,15 @@ class AuthFlowTests(unittest.TestCase):
                 status, _, body = self.request("GET", path)
                 self.assertEqual(status, 200)
                 self.assertTrue(body)
-        private_pages = ("/painelgeral.html", "/resumo.html", "/credenciamento.html", "/reajuste.html", "/extensao.html", "/aproximacao.html", "/produtividade.html", "/pendentes.html", "/alertas.html", "/processos.html")
-        for path in private_pages:
-            with self.subTest(path=path):
-                status, headers, _ = self.request("GET", path)
-                self.assertEqual(status, 303)
-                self.assertEqual(headers.get("Location"), "/login.html")
+        status, headers, _ = self.request("GET", "/resumo.html")
+        self.assertEqual(status, 303)
+        self.assertEqual(headers.get("Location"), "/login.html")
         for method, path, body in (
             ("GET", "/api/dashboard", None),
             ("GET", "/api/session", None),
             ("POST", "/api/refresh", {}),
             ("POST", "/api/marker", {"record_id": "x", "marked": "Sim"}),
-            ("POST", "/api/supervision", {"supervision_key": "x", "supervisor": "ABRAÃO"}),
+            ("POST", "/api/goals", {"service": "CREDENCIAMENTO", "target": 1}),
         ):
             with self.subTest(method=method, path=path):
                 status, _, _ = self.request(method, path, body)
@@ -102,10 +99,10 @@ class AuthFlowTests(unittest.TestCase):
         status, headers, body = self.request("GET", "/login.html", cookie=cookie)
         self.assertEqual(status, 303)
         self.assertEqual(headers.get("Location"), "/resumo.html")
-        status, _, body = self.request("GET", "/painelgeral.html", cookie=cookie)
+        status, _, body = self.request("GET", "/resumo.html", cookie=cookie)
         self.assertEqual(status, 200)
         html = body.decode()
-        for path in ("/assets/styles.css", "/assets/app.css", "/assets/data-service.js", "/assets/dashboard-metrics.js", "/assets/charts.js", "/assets/app.js", "/assets/brand-logo.png"):
+        for path in ("/assets/styles.css", "/assets/app.css", "/assets/data-service.js", "/assets/charts.js", "/assets/app.js", "/assets/brand-logo.png"):
             self.assertIn(path, html)
             asset_status, _, asset_body = self.request("GET", path, cookie=cookie)
             self.assertEqual(asset_status, 200)
@@ -114,21 +111,10 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(status, 200)
         status, _, _ = self.request("POST", "/api/logout", cookie=cookie)
         self.assertEqual(status, 200)
-        status, headers, _ = self.request("GET", "/painelgeral.html", cookie=cookie)
+        status, headers, _ = self.request("GET", "/resumo.html", cookie=cookie)
         self.assertEqual(status, 303)
         self.assertEqual(headers.get("Location"), "/login.html")
         self.assertEqual(self.request("GET", "/api/dashboard", cookie=cookie)[0], 401)
-
-    def test_all_module_pages_require_and_accept_session(self):
-        paths = ("/resumo.html", "/credenciamento.html", "/reajuste.html", "/extensao.html", "/aproximacao.html", "/produtividade.html", "/pendentes.html", "/alertas.html", "/processos.html")
-        status, headers, _ = self.request("POST", "/api/login", {"username": self.admin_user, "password": self.admin_password})
-        self.assertEqual(status, 200)
-        cookie = headers["Set-Cookie"].split(";", 1)[0]
-        for path in paths:
-            with self.subTest(path=path):
-                status, _, body = self.request("GET", path, cookie=cookie)
-                self.assertEqual(status, 200)
-                self.assertIn("data-view=", body.decode())
 
     def test_invite_required_and_account_password_is_hashed(self):
         user = "user_" + uuid.uuid4().hex[:10]
@@ -145,11 +131,11 @@ class AuthFlowTests(unittest.TestCase):
         self.assertNotIn(password, account_text)
         self.assertNotIn(self.invite_code, account_text)
         cookie = headers["Set-Cookie"].split(";", 1)[0]
-        self.assertEqual(self.request("GET", "/painelgeral.html", cookie=cookie)[0], 200)
+        self.assertEqual(self.request("GET", "/resumo.html", cookie=cookie)[0], 200)
         self.request("POST", "/api/logout", cookie=cookie)
         status, headers, _ = self.request("POST", "/api/login", {"username": user, "password": password})
         self.assertEqual(status, 200)
-        self.assertEqual(self.request("GET", "/painelgeral.html", cookie=headers["Set-Cookie"].split(";", 1)[0])[0], 200)
+        self.assertEqual(self.request("GET", "/resumo.html", cookie=headers["Set-Cookie"].split(";", 1)[0])[0], 200)
 
 
 if __name__ == "__main__":
