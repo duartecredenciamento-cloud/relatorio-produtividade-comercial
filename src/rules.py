@@ -266,3 +266,18 @@ def assert_date_boundary() -> None:
 if __name__ == "__main__":
     assert_date_boundary()
     print("Regras básicas validadas.")
+
+
+def supervision_key(row) -> str:
+    """Stable per-client key shared by supervision controls across modules."""
+    def value(name):
+        try:
+            raw=row.get(name, "")
+            return "" if raw is None or pd.isna(raw) else str(raw).strip()
+        except (TypeError, ValueError):
+            return ""
+    identity=norm_key(value("client_code") or value("insurance_id")) or norm_key(value("client"))
+    if not identity:
+        identity=norm_key(value("record_id"))
+        return ("RECORD:"+identity)[:512] if identity else ""
+    return ("CLIENT:"+identity)[:512]
