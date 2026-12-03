@@ -189,8 +189,16 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
         is_meta_cred = priority == "META CREDENCIAMENTO"
         if is_cred or is_meta_cred:
             scope = "CREDENCIAMENTO" if is_cred else "META CREDENCIAMENTO"
-            special = all_rows[all_rows.priority.map(norm_text) == norm_text(scope)]
-            names = sorted({canonical_responsible_name(name) for name in special.responsible.astype(str) if str(name).strip()})
+            # Prefer an explicit client+priority mapping from the current workbook.
+            # Legacy "TODOS OS CLIENTES" rows remain supported as a fallback.
+            specific = [r for r in rows if norm_text(r.priority) == norm_text(scope)]
+            if specific:
+                names = sorted({canonical_responsible_name(r.responsible) for r in specific
+                                if str(r.responsible).strip()})
+            else:
+                special = all_rows[all_rows.priority.map(norm_text) == norm_text(scope)]
+                names = sorted({canonical_responsible_name(name) for name in special.responsible.astype(str)
+                                if str(name).strip()})
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
             match_states.append("Prioridade especial do cadastro" if len(names) == 1 else "Prioridade especial sem regra única")
         else:

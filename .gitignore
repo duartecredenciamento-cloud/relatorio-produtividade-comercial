@@ -27,3 +27,4 @@ dados/*.xls
 *.tmp
 *.drive-part
 *.bak
+!dados/clientes_credenciamento_responsaveis.xlsx

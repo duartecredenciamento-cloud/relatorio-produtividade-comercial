@@ -19,3 +19,4 @@ matrizes
 *.xlsx
 *.xlsm
 *.xls
+!dados/clientes_credenciamento_responsaveis.xlsx

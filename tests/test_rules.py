@@ -44,6 +44,39 @@ class RuleTests(unittest.TestCase):
         result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
         self.assertEqual(result.responsible.tolist(), ["Responsável Beta", "Responsável Gama", "Responsável Alfa"])
 
+
+    def test_client_specific_special_priority_mapping_takes_precedence(self):
+        records = pd.DataFrame([
+            {"client": "Cliente Cred", "priority": "CREDENCIAMENTO"},
+            {"client": "Cliente Meta", "priority": "META CREDENCIAMENTO"},
+            {"client": "Cliente Cred", "priority": "REAJUSTE"},
+        ])
+        roster = pd.DataFrame([
+            {"client": "Cliente Cred", "responsible": "Felipe", "priority": "CREDENCIAMENTO"},
+            {"client": "Cliente Meta", "responsible": "Karine", "priority": "META CREDENCIAMENTO"},
+            {"client": "Cliente Cred", "responsible": "Larissa", "priority": "Todas as PRIORIDADES, com exceção CREDENCIAMENTO e META CREDENCIAMENTO"},
+        ])
+        result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
+        self.assertEqual(result.responsible.tolist(), ["Felipe Vasconcelos", "Karine Martinez", "Larissa Adriene"])
+        self.assertEqual(result.client_match.tolist(), ["Prioridade especial do cadastro", "Prioridade especial do cadastro", "Cadastro oficial"])
+
+
+    def test_uploaded_official_workbook_drives_normal_and_special_priority_mapping(self):
+        from pathlib import Path
+        from src.data_loader import read_responsibles
+        path = Path(__file__).resolve().parents[1] / "dados" / "clientes_credenciamento_responsaveis.xlsx"
+        roster, _ = read_responsibles(path)
+        self.assertEqual(len(roster), 33)
+        records = pd.DataFrame([
+            {"client": "INSTITUTO VER - VILA MARIANA", "priority": "REAJUSTE"},
+            {"client": "INSTITUTO VER - VILA MARIANA", "priority": "CREDENCIAMENTO"},
+            {"client": "INSTITUTO VER - VILA MARIANA", "priority": "META CREDENCIAMENTO"},
+        ])
+        result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
+        self.assertEqual(result.responsible.tolist(), [
+            "Larissa Adriene", "Felipe Vasconcelos", "Niziane Lage"
+        ])
+
     def test_official_responsible_names_expand_unambiguous_short_names(self):
         expected = {
             "Dulcineia": "Dulcineia Pinheiro",

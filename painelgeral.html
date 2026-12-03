@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#071326"><meta name="description" content="Painel protegido de produtividade comercial Duarte">
-  <title>Duarte · Produtividade Comercial</title><link rel="stylesheet" href="/assets/styles.css?v=20261202.1"><link rel="stylesheet" href="/assets/app.css?v=20261202.1">
+  <title>Duarte · Produtividade Comercial</title><link rel="stylesheet" href="/assets/styles.css?v=20261203.1"><link rel="stylesheet" href="/assets/app.css?v=20261203.1">
 </head>
 <body data-view="resumo">
 <div class="app-shell">
@@ -22,9 +22,12 @@
       <a class="nav-item" href="#pendentes" data-view="pendentes"><span class="nav-icon">◷</span>Metas pendentes <span class="nav-count" id="pendingNav">0</span></a>
       <a class="nav-item" href="#alertas" data-view="alertas"><span class="nav-icon">△</span>Alertas &amp; qualidade <span class="nav-dot"></span></a>
       <a class="nav-item" href="#processos" data-view="processos"><span class="nav-icon">☷</span>Detalhamento</a>
+      <div class="nav-caption admin-nav-caption" data-admin-only hidden>ADMINISTRAÇÃO</div>
+      <a class="nav-item admin-nav-item" href="#dashboard-geral" data-view="dashboard-geral" data-admin-only hidden><span class="nav-icon">▦</span>Dashboard geral</a>
+      <a class="nav-item admin-nav-item" href="#painel-admin" data-view="painel-admin" data-admin-only hidden><span class="nav-icon">⚙</span>Painel Admin</a>
     </nav>
     <div class="sidebar-bottom">
-      <div class="source-card"><div class="source-card-top"><span class="status-lamp" id="connectionLamp"></span><span id="sourceMode">CARREGANDO DADOS</span></div><p id="sourceUpdated">Iniciando leitura das matrizes.</p><button class="source-action" data-action="refresh">Atualizar agora <span>↻</span></button><details class="roster-upload"><summary>Atualizar responsáveis</summary><div class="roster-upload-body"><label for="rosterFile">Substituir cadastro oficial (.xlsx)</label><input id="rosterFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><small id="rosterUploadStatus" role="status" aria-live="polite">A planilha é validada antes de substituir o cadastro atual.</small></div></details></div>
+      <div class="source-card"><div class="source-card-top"><span class="status-lamp" id="connectionLamp"></span><span id="sourceMode">CARREGANDO DADOS</span></div><p id="sourceUpdated">Iniciando leitura das matrizes.</p><button class="source-action" data-action="refresh">Atualizar agora <span>↻</span></button><details class="roster-upload" data-admin-only hidden><summary>Atualizar responsáveis</summary><div class="roster-upload-body"><label for="rosterFile">Substituir cadastro oficial (.xlsx)</label><input id="rosterFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><small id="rosterUploadStatus" role="status" aria-live="polite">A planilha é validada antes de substituir o cadastro atual.</small></div></details></div>
       <div class="profile"><div class="profile-avatar">DU</div><div><b>Duarte</b><small>Relatório comercial · sessão privada</small></div><button class="profile-logout" id="logoutButton" type="button" title="Encerrar sessão">Sair</button><button class="profile-more" id="fullscreen" title="Tela cheia">⛶</button></div>
     </div>
   </aside>
@@ -61,12 +64,14 @@
           <article class="panel attention-panel"><div class="panel-heading"><div><h3>Precisa de atenção</h3><p>Qualidade, marcações e contatos</p></div><button class="text-link" data-view="alertas" data-clear-attention="true">Ver todos →</button></div><div id="attentionList" class="attention-list"></div></article></section>
         <section class="panel recent-panel"><div class="panel-heading"><div><h3>Atividade da carteira</h3><p>Registros mais recentes no recorte</p></div><button class="text-link" data-view="processos">Ver processos →</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th>CLIENTE / OPERADORA</th><th>SERVIÇO</th><th>STATUS</th><th>RESPONSÁVEL</th><th>SUPERVISÃO</th><th>ÚLTIMO CONTATO</th><th></th></tr></thead><tbody id="recentRows"></tbody></table></div></section>
       </div>
+      <div class="view-panel admin-view" id="view-dashboard-geral" data-admin-only hidden></div>
+      <div class="view-panel admin-view" id="view-painel-admin" data-admin-only hidden></div>
       <div class="view-panel" id="view-credenciamento"></div><div class="view-panel" id="view-reajuste"></div><div class="view-panel" id="view-extensao"></div><div class="view-panel" id="view-aproximacao"></div><div class="view-panel" id="view-produtividade"></div><div class="view-panel" id="view-pendentes"></div><div class="view-panel" id="view-alertas"></div><div class="view-panel" id="view-processos"></div>
       <footer class="page-footer"><span>DUARTE <b>·</b> PRODUTIVIDADE COMERCIAL</span><span id="footerUpdated">Lendo fontes configuradas…</span></footer>
     </div>
   </main>
 </div>
 <div class="mobile-scrim" id="scrim"></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/assets/data-service.js?v=20261202.1"></script><script src="/assets/dashboard-metrics.js?v=20261202.1"></script><script src="/assets/charts.js?v=20261202.1"></script><script src="/assets/app.js?v=20261202.1"></script>
+<script src="/assets/data-service.js?v=20261203.1"></script><script src="/assets/dashboard-metrics.js?v=20261203.1"></script><script src="/assets/charts.js?v=20261203.1"></script><script src="/assets/app.js?v=20261203.1"></script><script src="/assets/admin.js?v=20261203.1"></script>
 </body>
 </html>

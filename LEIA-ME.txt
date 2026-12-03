@@ -1,18 +1,18 @@
-DUARTE · RELATÓRIO DE PRODUTIVIDADE COMERCIAL
+DUARTE · PRODUTIVIDADE COMERCIAL
 
-INÍCIO
-- Instale as dependências com `pip install -r requirements.txt`.
-- Configure DASHBOARD_USER e DASHBOARD_PASSWORD no ambiente.
-- Execute `python app_server.py` ou use iniciar.ps1 no Windows.
-- Abra /login.html; após o acesso, o painel fica em /painelgeral.html.
+1. Configure DASHBOARD_USER e DASHBOARD_PASSWORD nas variáveis privadas do serviço. Essa conta é o administrador inicial.
+2. Instale as dependências: pip install -r requirements.txt
+3. Inicie: python app_server.py
+4. Acesse /login.html.
 
-DADOS E SEGREDOS
-Este pacote não inclui matrizes, cadastro de responsáveis, logs, senhas nem chave de serviço. Mantenha esses itens no armazenamento privado ou configure-os como variáveis de ambiente. No Railway, use o volume persistente e as variáveis descritas no README.md.
+Perfis:
+- Admin: Painel Admin, Dashboard Geral, gerenciamento de usuários, logs e atualização da planilha oficial.
+- Visualizador: áreas operacionais autorizadas; sem acesso administrativo.
 
-GOOGLE DRIVE
-Configure GOOGLE_DRIVE_FOLDER_ID e GOOGLE_SERVICE_ACCOUNT_JSON como variáveis privadas para sincronizar a pasta oficial. O JSON da conta de serviço nunca deve ser adicionado ao repositório. Configure também MATRICES_DIR, APPDATA_DIR e RESPONSIBLES_FILE conforme o armazenamento do serviço.
+A planilha oficial está em dados/clientes_credenciamento_responsaveis.xlsx. Para substituir, entre como Admin e utilize Painel Admin > Cadastro de clientes e responsáveis. O servidor valida o arquivo antes de substituir a versão atual.
 
-TESTES
-`python -m unittest discover -s tests -v`
+Tokens de criação/reset de senha são de uso único e expiram em 30 minutos. O usuário define sua senha em /reset-senha.html. A conta administradora inicial tem senha gerenciada pelas variáveis privadas do Railway.
 
-A entrega é somente o código corrigido: nenhum deploy ou push foi feito.
+Mantenha APPDATA_DIR em armazenamento persistente e protegido. Não inclua credenciais, logs ou matrizes operacionais no pacote.
+
+Não foi realizado deploy nem alteração remota. As matrizes reais não acompanham o pacote; a associação efetiva em produção depende dos arquivos configurados no ambiente.

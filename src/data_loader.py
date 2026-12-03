@@ -229,7 +229,16 @@ def read_responsibles(path: Path) -> tuple[pd.DataFrame, list[str]]:
         raise ValueError("Não encontrei as colunas Cliente, Responsável e Prioridade no cadastro oficial.")
     out = df[[mapping["client"], mapping["responsible"], mapping["priority"]]].copy()
     out.columns = ["client", "responsible", "priority"]
-    out = out[(out.client.str.strip() != "") & (out.responsible.str.strip() != "")]
+    has_client = out.client.astype(str).str.strip() != ""
+    invalid = has_client & (
+        (out.responsible.astype(str).str.strip() == "") |
+        (out.priority.astype(str).str.strip() == "")
+    )
+    if invalid.any():
+        raise ValueError("Há clientes com responsável ou prioridade em branco no cadastro oficial.")
+    out = out[has_client & (out.responsible.astype(str).str.strip() != "") & (out.priority.astype(str).str.strip() != "")]
+    if out.empty:
+        raise ValueError("O cadastro oficial não contém linhas válidas.")
     return out.reset_index(drop=True), warnings
 
 
