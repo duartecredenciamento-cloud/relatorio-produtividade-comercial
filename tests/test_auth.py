@@ -126,6 +126,13 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(status, 200)
         admin_cookie = headers["Set-Cookie"].split(";", 1)[0]
         self.assertEqual(self.request("GET", "/api/admin/users", cookie=admin_cookie)[0], 200)
+        export_status, export_headers, export_body = self.request("POST", "/api/admin/export.csv", {
+            "title":"teste",
+            "rows":[{"Cliente":"Clínica A","Valor":3},{"Cliente":"=HYPERLINK(\"x\")","Valor":4}]
+        }, cookie=admin_cookie)
+        self.assertEqual(export_status, 200)
+        self.assertIn("text/csv", export_headers.get("Content-Type", ""))
+        self.assertIn("'=HYPERLINK", export_body.decode("utf-8-sig"))
         status, _, admin_dashboard = self.request("GET", "/api/admin/dashboard?service=REAJUSTE", cookie=admin_cookie)
         self.assertEqual(status, 200)
         self.assertIn("kpis", json.loads(admin_dashboard))
@@ -142,6 +149,7 @@ class AuthFlowTests(unittest.TestCase):
         status, _, payload = self.request("GET", "/api/session", cookie=viewer_cookie)
         self.assertEqual(json.loads(payload)["role"], "Visualizador")
         self.assertEqual(self.request("GET", "/api/admin/users", cookie=viewer_cookie)[0], 403)
+        self.assertEqual(self.request("POST", "/api/admin/export.csv", {"title":"teste","rows":[{"x":1}]}, cookie=viewer_cookie)[0], 403)
         self.assertEqual(self.request("GET", "/api/admin/dashboard", cookie=viewer_cookie)[0], 403)
         self.assertEqual(self.request("POST", "/api/responsibles", {"filename":"roster.xlsx","content_base64":"eA=="}, cookie=viewer_cookie)[0], 403)
         self.assertEqual(self.request("POST", "/api/admin/user-action", {"username":viewer,"action":"role","role":"Admin"}, cookie=viewer_cookie)[0], 403)

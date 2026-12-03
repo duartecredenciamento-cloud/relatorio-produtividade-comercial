@@ -9,7 +9,7 @@ Perfis:
 - Admin: Painel Admin, Dashboard Geral, gerenciamento de usuários, logs e atualização da planilha oficial.
 - Visualizador: áreas operacionais autorizadas; sem acesso administrativo.
 
-A planilha oficial está em dados/clientes_credenciamento_responsaveis.xlsx. Para substituir, entre como Admin e utilize Painel Admin > Cadastro de clientes e responsáveis. O servidor valida o arquivo antes de substituir a versão atual.
+A planilha oficial não acompanha este pacote para evitar distribuir dados reais. Para instalar ou substituir o cadastro, entre como Admin e utilize Painel Admin > Cadastro de clientes e responsáveis; o servidor valida o arquivo antes de substituir a versão ativa.
 
 Tokens de criação/reset de senha são de uso único e expiram em 30 minutos. O usuário define sua senha em /reset-senha.html. A conta administradora inicial tem senha gerenciada pelas variáveis privadas do Railway.
 

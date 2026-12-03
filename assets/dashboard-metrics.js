@@ -78,7 +78,17 @@
       pendingRate: pct(item.pending, item.total),
     })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"));
   }
-  const api = { pct, processSummary, ownerSummary, goalBreakdown, active, inactive, completed, overdue, filterProcesses, filterQualityRows, matchesTimeline };
+  function sortGoalBreakdown(groups, column, direction="desc") {
+    const metricColumn={total:"total",completed:"completedRate",pending:"pendingRate"};
+    const key=column==="owner"||column==="client"?"name":(metricColumn[column]||column);
+    const factor=direction==="asc"?1:-1;
+    return [...(groups||[])].sort((a,b)=>{
+      const av=a[key],bv=b[key];
+      const result=typeof av==="number"&&typeof bv==="number"?av-bv:String(av||"").localeCompare(String(bv||""),"pt-BR",{sensitivity:"base"});
+      return result*factor||String(a.name||"").localeCompare(String(b.name||""),"pt-BR");
+    });
+  }
+  const api = { pct, processSummary, ownerSummary, goalBreakdown, sortGoalBreakdown, active, inactive, completed, overdue, filterProcesses, filterQualityRows, matchesTimeline };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.DuarteMetrics = api;
 })();

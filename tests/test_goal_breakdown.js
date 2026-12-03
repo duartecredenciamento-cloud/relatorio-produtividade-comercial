@@ -25,4 +25,18 @@ assert.deepEqual(clients.map(({ name, total, completed, pending, completedRate, 
   ["Cliente não informado", 1, 0, 1, 0, 100],
 ]);
 assert.equal(m.pct(0, 0), 0);
-console.log("Cálculo de metas por responsável e cliente aprovado.");
+assert.deepEqual(m.sortGoalBreakdown([
+  {name:"Grupo A",total:10,completedRate:20,pendingRate:80},
+  {name:"Grupo B",total:2,completedRate:100,pendingRate:0},
+  {name:"Grupo C",total:8,completedRate:50,pendingRate:25},
+],"completed","desc").map(x=>x.name),["Grupo B","Grupo C","Grupo A"]);
+assert.deepEqual(m.sortGoalBreakdown([
+  {name:"Grupo A",total:10,completedRate:20,pendingRate:80},
+  {name:"Grupo B",total:2,completedRate:100,pendingRate:0},
+  {name:"Grupo C",total:8,completedRate:50,pendingRate:25},
+],"pending","desc").map(x=>x.name),["Grupo A","Grupo C","Grupo B"]);
+assert.deepEqual(m.sortGoalBreakdown([
+  {name:"Grupo A",total:10,completedRate:20,pendingRate:80},
+  {name:"Grupo B",total:2,completedRate:100,pendingRate:0},
+],"completed","asc").map(x=>x.name),["Grupo A","Grupo B"]);
+console.log("Cálculo e ordenação percentual das metas por responsável e cliente aprovados.");

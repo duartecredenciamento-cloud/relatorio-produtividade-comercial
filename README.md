@@ -20,7 +20,7 @@ As contas, sessões de reset e logs são mantidos em `APPDATA_DIR`. Garanta que 
 
 ## Cadastro oficial de clientes e responsáveis
 
-A planilha oficial incluída neste pacote é `dados/clientes_credenciamento_responsaveis.xlsx`, com 33 linhas na aba **Clientes e responsáveis** e uma lista de prioridades na aba `Planilha1`. A aplicação continua lendo o caminho configurado por `RESPONSIBLES_FILE` ou `config.json`. Para usar o cadastro incluído, mantenha `RESPONSIBLES_FILE` sem sobrescrever o caminho padrão `dados/clientes_credenciamento_responsaveis.xlsx`.
+Este pacote não inclui a planilha real nem matrizes operacionais. A aplicação usa o caminho configurado por `RESPONSIBLES_FILE` ou `config.json`; no Railway, configure esse caminho em armazenamento persistente, ou envie a planilha oficial pelo Painel Admin.
 
 O Painel Admin permite substituir a planilha por `.xlsx` de até 5 MB. O servidor verifica a estrutura, colunas obrigatórias, linhas válidas e conflitos de responsável antes de substituir o arquivo ativo. Em falha, a versão anterior é preservada. A atualização fica registrada na auditoria. A associação é determinística: aliases explicitamente cadastrados e igualdade normalizada são aceitos; associações ambíguas permanecem para revisão. As regras globais `TODOS OS CLIENTES` para CREDENCIAMENTO e META CREDENCIAMENTO continuam suportadas, assim como mapeamentos específicos por cliente.
 
@@ -30,8 +30,14 @@ O Painel Admin permite substituir a planilha por `.xlsx` de até 5 MB. O servido
 
 Os filtros globais permanecem compartilhados entre os módulos. O endpoint do Dashboard Geral aceita múltiplos valores por campo (alternativas dentro do mesmo campo) e combina os campos diferentes. O painel continua carregando os dados operacionais uma vez por sessão e alternando as áreas sem recarregar a página.
 
+## Metas e exportação
+
+Nos quadros de metas por responsável e por cliente, a ordenação inicial é pelo percentual de metas realizadas, da maior para a menor. Ao ordenar por **Realizadas** ou **Pendentes**, o critério é o percentual correspondente; ao ordenar por total, o critério é a quantidade. Os percentuais usam as regras descritas nos próprios quadros e mostram 0% quando o denominador é zero.
+
+As tabelas e gráficos operacionais e do Dashboard Geral oferecem exportação CSV somente para Admin. A interface oculta os controles para Visualizadores e o servidor exige perfil Admin na rota `/api/admin/export.csv`; as células com fórmulas são neutralizadas para reduzir risco de execução ao abrir CSV em planilhas.
+
 ## Testes e limites da entrega
 
-Execute `python -m pytest -q` e `node --check assets/app.js`, `node --check assets/admin.js` e `node --check assets/reset-password.js`. Os testes automatizados cobrem autenticação, perfis, bloqueio, reset de senha, logs, upload da planilha, regras de associação e cálculos/filtros do dashboard.
+Execute `python -m unittest discover -s tests -v`, os testes JavaScript com `for f in tests/*.js; do node "$f"; done` e as verificações `node --check assets/app.js`, `node --check assets/admin.js`, `node --check assets/charts.js` e `node --check assets/dashboard-metrics.js`. A suíte cobre autenticação, perfis, bloqueio, reset de senha, logs, upload, regras operacionais, filtros globais, gráficos e ordenação percentual das metas.
 
 Não houve deploy, push, migração de banco ou alteração remota. A validação de Railway, matrizes de produção e renderização real em navegadores/dispositivos não foi possível neste ambiente.

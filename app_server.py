@@ -395,6 +395,40 @@ def admin_users_payload(handler):
             "adminLogs": _read_json_lines(_ADMIN_LOG, 100)}
 
 
+def _admin_export_csv(body):
+    title = str(body.get("title", "exportacao")).strip()[:80] or "exportacao"
+    rows = body.get("rows")
+    if not isinstance(rows, list) or len(rows) > 50000:
+        raise ValueError("Conjunto de exportação inválido ou muito grande.")
+    if not rows:
+        raise ValueError("Não há dados disponíveis para exportar.")
+    keys = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Formato de dados inválido para exportação.")
+        for key in row:
+            key = str(key)[:120]
+            if key not in keys:
+                keys.append(key)
+    if not keys or len(keys) > 50:
+        raise ValueError("A exportação excede o limite de colunas.")
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer, delimiter=";", quoting=csv.QUOTE_ALL, lineterminator=chr(13) + chr(10))
+    writer.writerow(keys)
+    for row in rows:
+        values = []
+        for key in keys:
+            value = row.get(key, "")
+            text = "" if value is None else str(value)
+            if len(text) > 20000:
+                text = text[:20000]
+            if text.lstrip().startswith(("=", "+", "-", "@", chr(9), chr(13))):
+                text = "'" + text
+            values.append(text)
+        writer.writerow(values)
+    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", title).strip("_")[:50] or "exportacao"
+    return buffer.getvalue().encode("utf-8"), f"{safe_name}.csv"
+
 def _read_json_lines(path, limit=100):
     try:
         lines = path.read_text(encoding="utf-8").splitlines()[-limit:]
@@ -1119,10 +1153,21 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorize():return
         try:
             n=int(self.headers.get("Content-Length","0"))
-            limit = 8_000_000 if parsed.path=="/api/responsibles" else 20000
+            limit = 8_000_000 if parsed.path in {"/api/responsibles", "/api/admin/export.csv"} else 20000
             if n<0 or n>limit:return self.send_json({"error":"Requisição muito grande."},413)
             body=json.loads(self.rfile.read(n) or b"{}")
             if (parsed.path.startswith("/api/admin/") or parsed.path=="/api/responsibles") and not self.require_admin(): return
+            if parsed.path=="/api/admin/export.csv":
+                content, filename = _admin_export_csv(body)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                self.send_header("Cache-Control", "no-store, max-age=0")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(content)
+                return
             if parsed.path=="/api/admin/users":
                 return self.send_json(admin_create_user(body, self._session_username()), 201)
             if parsed.path=="/api/admin/user-action":
