@@ -64,14 +64,14 @@
     const groups = new Map();
     const missing = field === "owner" ? "Responsável não identificado" : "Cliente não informado";
     for (const row of rows || []) {
-      // Metas por responsável/cliente só incluem processos ativos com data de último contato.
+      // Os quadros de metas só consideram processos ativos com data de último contato.
       if (!active(row) || !String(row.lastContact || "").trim()) continue;
       const name = String(row[field] || missing).trim() || missing;
       if (!groups.has(name)) groups.set(name, { name, total: 0, completed: 0, pending: 0 });
       const item = groups.get(name);
       item.total++;
       if (completed(row)) item.completed++;
-      else if (overdue(row)) item.pending++;
+      else if (overdue(row) && String(row.lastContact || "").trim()) item.pending++;
     }
     return [...groups.values()].map(item => ({
       ...item,

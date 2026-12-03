@@ -2,16 +2,8 @@
   const $ = (s, root=document) => root.querySelector(s);
   const safe = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const fmt = v => new Intl.NumberFormat("pt-BR").format(Number(v) || 0);
-  let session = null;
-  const exportDatasets=new Map();let exportSequence=0;
-  function exportControl(title,rows){const id=`admin-${++exportSequence}`;exportDatasets.set(id,{title,rows});return `<button type="button" class="admin-button admin-export-button" data-admin-export-id="${id}">⇩ Exportar CSV</button>`;}
-  async function downloadCsv(dataset){
-    if(session?.role!=="Admin")throw new Error("A exportação está disponível somente para administradores.");
-    const response=await fetch("/api/admin/export.csv",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","Accept":"text/csv"},body:JSON.stringify(dataset)});
-    if(!response.ok){const err=await response.json().catch(()=>({}));throw new Error(err.error||"Não foi possível exportar os dados.");}
-    const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`${String(dataset.title||"exportacao").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^A-Za-z0-9_-]+/g,"_").replace(/^_+|_+$/g,"").slice(0,50)||"exportacao"}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-  }
-  window.DuarteAdminExport={download:downloadCsv};
+  let session = null, dashboardData=null;
+  window.DuarteAdmin={isAdmin:false};
   const api = async (url, options={}) => {
     const response = await fetch(url, {credentials:"same-origin", cache:"no-store", ...options,
       headers:{"Accept":"application/json", ...(options.body?{"Content-Type":"application/json"}:{}), ...(options.headers||{})}});
@@ -54,7 +46,8 @@
   }
   async function init(){
     try{session=await api("/api/session");}catch{return;}
-    const admin=session.role==="Admin";window.DuarteRole=session.role;
+    const admin=session.role==="Admin";
+    window.DuarteAdmin={isAdmin:admin};
     setActiveAdminLinks(admin);
     const profile=$(".profile small");if(profile)profile.textContent=`${session.role} · sessão privada`;
     const avatar=$(".profile-avatar");if(avatar)avatar.textContent=(session.username||"DU").slice(0,2).toUpperCase();
@@ -63,7 +56,6 @@
       document.addEventListener("click",handleClick);
     }
     window.addEventListener("duarte:dashboard-refresh",()=>{
-      setActiveAdminLinks(session?.role==="Admin");
       if(session?.role==="Admin" && location.hash==="#dashboard-geral") loadDashboard();
     });
     window.addEventListener("hashchange",()=>{
@@ -74,12 +66,16 @@
     });
     document.addEventListener("visibilitychange",()=>{if(!document.hidden&&session?.role==="Admin"&&location.hash==="#dashboard-geral")loadDashboard()});
   }
+  function downloadCsv(name,headers,rows){if(!rows.length){toast("Não há dados para exportar.");return}const quote=v=>'"'+String(v??"").replaceAll('"','""')+'"';const csv=[headers.map(quote).join(";"),...rows.map(row=>row.map(quote).join(";"))].join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast("Exportação CSV criada.")}
+  function attachAdminExports(host){host.querySelectorAll(".admin-card").forEach(card=>{if(!card.querySelector(".admin-table,.admin-bars,.admin-alert-list"))return;const head=card.querySelector(".admin-card-head");if(!head||head.querySelector("[data-admin-action='export-panel']"))return;const button=document.createElement("button");button.type="button";button.className="outline-button";button.dataset.adminAction="export-panel";button.textContent="⇩ Exportar CSV";head.append(button)})}
+  function exportAdminPanel(button){const card=button.closest(".admin-card");if(!card)return;const title=card.querySelector("h2")?.textContent||"dados_admin";const slug=title.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"")||"dados_admin";const table=card.querySelector("table");if(table){const headers=[...table.querySelectorAll("thead th")].map(x=>x.textContent.trim());const rows=[...table.querySelectorAll("tbody tr")].map(tr=>[...tr.querySelectorAll("td")].map(td=>td.innerText.trim()));downloadCsv(`${slug}.csv`,headers,rows);return}const bars=[...card.querySelectorAll(".admin-bar-row")];if(bars.length){downloadCsv(`${slug}.csv`,["Serviço","Processos","Resumo"],bars.map(row=>[row.querySelector("b")?.textContent.trim(),row.querySelector("strong")?.textContent.trim(),row.querySelector("small")?.textContent.trim()]));return}const items=[...card.querySelectorAll(".admin-alert-list > div")];downloadCsv(`${slug}.csv`,["Item","Quantidade"],items.map(row=>[row.querySelector("span")?.textContent.trim(),row.querySelector("b")?.textContent.trim()]))}
   async function loadDashboard(){
     const host=$("#view-dashboard-geral");if(!host)return;
     host.innerHTML=`<div class="admin-heading"><div><span class="admin-eyebrow">VISÃO EXECUTIVA · DADOS REAIS</span><h1>Dashboard Geral<span>.</span></h1><p>Indicadores do recorte atual, respeitando os filtros globais aplicados.</p></div><button class="admin-button" data-admin-action="reload-dashboard">Atualizar dados</button></div><div class="admin-loading">Consolidando indicadores do sistema…</div>`;
     try{
       const query=filtersQuery();
       const d=await api("/api/admin/dashboard"+(query?"?"+query:""));
+      dashboardData=d;
       const k=d.kpis||{}, services=d.services||[], owners=d.owners||[], procs=d.processes||[];
       const scope=query?"Filtros globais aplicados":"Todos os registros disponíveis";
       const max=Math.max(1,...services.map(x=>Number(x.active)||0));
@@ -96,7 +92,7 @@
       const clients=Object.values(procs.reduce((acc,p)=>{const key=p.client||"Cliente não informado";(acc[key]??={name:key,processes:0,owners:new Set()}).processes++;if(p.owner)acc[key].owners.add(p.owner);return acc;},{})).sort((a,b)=>b.processes-a.processes).slice(0,12);
       const statuses=Object.entries(procs.reduce((acc,p)=>{const key=p.status||"Sem status";acc[key]=(acc[key]||0)+1;return acc;},{})).sort((a,b)=>b[1]-a[1]).slice(0,10);
       host.innerHTML=`
-        <div class="admin-heading"><div><span class="admin-eyebrow">VISÃO EXECUTIVA · ${safe(scope.toUpperCase())}</span><h1>Dashboard Geral<span>.</span></h1><p>Atualizado em ${safe(d.updatedAt||"aguardando primeira leitura")} · ${fmt(procs.length)} registros no recorte</p></div><div class="admin-heading-actions">${exportControl("Dashboard geral - processos",procs)}<button class="admin-button" data-admin-action="reload-dashboard">↻ Atualizar dados</button></div></div>
+        <div class="admin-heading"><div><span class="admin-eyebrow">VISÃO EXECUTIVA · ${safe(scope.toUpperCase())}</span><h1>Dashboard Geral<span>.</span></h1><p>Atualizado em ${safe(d.updatedAt||"aguardando primeira leitura")} · ${fmt(procs.length)} registros no recorte</p></div><div class="admin-heading-actions"><button class="outline-button" data-admin-action="export-dashboard">⇩ Exportar CSV</button><button class="admin-button" data-admin-action="reload-dashboard">↻ Atualizar dados</button></div></div>
         <section class="admin-kpis">
           <article class="admin-kpi"><small>PROCESSOS ATIVOS</small><strong>${fmt(goalTotal)}</strong><span>${fmt(Math.max(0,goalTotal-goalDone.length))} em andamento</span></article>
           <article class="admin-kpi"><small>CONCLUÍDOS</small><strong>${fmt(goalDone.length)}</strong><span>${fmt(goalTotal?goalDone.length/goalTotal*100:0)}% de conclusão</span></article>
@@ -109,33 +105,34 @@
           <article class="admin-kpi"><small>METAS PENDENTES</small><strong>${fmt(goalPending.length)}</strong><span>${fmt(goalPendingRate)}% das metas em andamento</span></article>
         </section>
         <section class="admin-dashboard-grid">
-          <article class="admin-card"><div class="admin-card-head"><div><h2>Distribuição por serviço</h2><p>Processos ativos por módulo</p></div>${exportControl("Distribuição por serviço",services.map(s=>({Serviço:s.name,Ativos:s.active,Concluídos:s.completed,Pendentes:s.pending,"Em andamento":s.inProgress})))}</div>
+          <article class="admin-card"><div class="admin-card-head"><div><h2>Distribuição por serviço</h2><p>Processos ativos por módulo</p></div></div>
             <div class="admin-bars">${services.map(s=>`<div class="admin-bar-row"><div><b>${safe(s.name)}</b><strong>${fmt(s.active)}</strong></div><div class="admin-bar-track"><i style="width:${Math.max(0,Math.min(100,(Number(s.active)||0)/max*100))}%"></i></div><small>${fmt(s.completed)} concluídos · ${fmt(s.pending)} pendentes</small></div>`).join("")||'<p class="admin-empty">Sem dados disponíveis.</p>'}</div>
           </article>
-          <article class="admin-card"><div class="admin-card-head"><div><h2>Qualidade e atenção</h2><p>Itens que exigem revisão</p></div>${exportControl("Qualidade e atenção",[{Tipo:"Responsáveis não identificados",Quantidade:k.unassigned},{Tipo:"Registros para revisão",Quantidade:k.markerReview},...(d.qualitySummary||[]).map(q=>({Tipo:q.type,Quantidade:q.count}))])}</div>
+          <article class="admin-card"><div class="admin-card-head"><div><h2>Qualidade e atenção</h2><p>Itens que exigem revisão</p></div></div>
             <div class="admin-alert-list">
               <div><span>Responsáveis não identificados</span><b>${fmt(k.unassigned)}</b></div>
               <div><span>Registros para revisão</span><b>${fmt(k.markerReview)}</b></div>
               ${(d.qualitySummary||[]).slice(0,8).map(q=>`<div><span>${safe(q.type)}</span><b>${fmt(q.count)}</b></div>`).join("")||'<p class="admin-empty">Nenhum alerta de qualidade no recorte.</p>'}
             </div>
           </article>
-          <article class="admin-card"><div class="admin-card-head"><div><h2>Prioridades do credenciamento</h2><p>Distribuição por prioridade no recorte</p></div>${exportControl("Prioridades do credenciamento",(d.priorities||[]).map(item=>({Prioridade:item.name,Processos:item.processes})))}</div>
+          <article class="admin-card"><div class="admin-card-head"><div><h2>Prioridades do credenciamento</h2><p>Distribuição por prioridade no recorte</p></div></div>
             <div class="admin-alert-list">${(d.priorities||[]).map(item=>`<div><span>${safe(item.name)}</span><b>${fmt(item.processes)}</b></div>`).join("")||'<p class="admin-empty">Sem prioridades de credenciamento disponíveis.</p>'}</div>
           </article>
         </section>
         <section class="admin-dashboard-grid">
-          <article class="admin-card"><div class="admin-card-head"><div><h2>Clientes com maior volume</h2><p>Quantidade de processos no recorte</p></div>${exportControl("Clientes com maior volume",clients.map(c=>({Cliente:c.name,Processos:c.processes,Responsáveis:c.owners.size})))}</div>
+          <article class="admin-card"><div class="admin-card-head"><div><h2>Clientes com maior volume</h2><p>Quantidade de processos no recorte</p></div></div>
             <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>CLIENTE</th><th>PROCESSOS</th><th>RESPONSÁVEIS</th></tr></thead><tbody>${clients.map(c=>`<tr><td>${safe(c.name)}</td><td>${fmt(c.processes)}</td><td>${fmt(c.owners.size)}</td></tr>`).join("")||'<tr><td colspan="3" class="admin-empty">Sem clientes no recorte.</td></tr>'}</tbody></table></div>
           </article>
-          <article class="admin-card"><div class="admin-card-head"><div><h2>Distribuição por status</h2><p>Processos por situação atual</p></div>${exportControl("Distribuição por status",statuses.map(([name,count])=>({Status:name,Processos:count})))}</div>
+          <article class="admin-card"><div class="admin-card-head"><div><h2>Distribuição por status</h2><p>Processos por situação atual</p></div></div>
             <div class="admin-alert-list">${statuses.map(([name,count])=>`<div><span>${safe(name)}</span><b>${fmt(count)}</b></div>`).join("")||'<p class="admin-empty">Sem status disponíveis.</p>'}</div>
           </article>
         </section>
-        <article class="admin-card admin-table-card"><div class="admin-card-head"><div><h2>Resultado por responsável</h2><p>Carteira, conclusão e pendências</p></div>${exportControl("Resultado por responsável",owners.map(o=>({Responsável:o.name,Clientes:o.clients,Processos:o.processes,Concluídos:o.completed,Pendências:o.pending,"Conclusão (%)":o.completionRate})))}</div>
+        <article class="admin-card admin-table-card"><div class="admin-card-head"><div><h2>Resultado por responsável</h2><p>Carteira, conclusão e pendências</p></div></div>
           <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>RESPONSÁVEL</th><th>CLIENTES</th><th>PROCESSOS</th><th>CONCLUÍDOS</th><th>PENDÊNCIAS</th><th>CONCLUSÃO</th></tr></thead><tbody>
           ${owners.map(o=>`<tr><td>${safe(o.name)}</td><td>${fmt(o.clients)}</td><td>${fmt(o.processes)}</td><td>${fmt(o.completed)}</td><td>${fmt(o.pending)}</td><td><span class="admin-rate">${fmt(o.completionRate)}%</span></td></tr>`).join("")||'<tr><td colspan="6" class="admin-empty">Nenhum responsável disponível.</td></tr>'}
           </tbody></table></div></article>
         <p class="admin-footnote">A evolução temporal não é exibida porque o pacote recebido não contém histórico consolidado confiável. Os indicadores refletem exclusivamente os registros disponíveis no recorte.</p>`;
+      attachAdminExports(host);
     }catch(err){host.innerHTML=`<div class="admin-heading"><div><span class="admin-eyebrow">VISÃO EXECUTIVA</span><h1>Dashboard Geral<span>.</span></h1></div></div><div class="admin-error">${safe(err.message)}</div>`;}
   }
   async function loadAdmin(){
@@ -148,19 +145,20 @@
         <section class="admin-card"><div class="admin-card-head"><div><h2>Criar usuário</h2><p>Novas contas começam como Visualizador. O token de definição de senha é exibido uma única vez.</p></div></div>
           <form class="admin-create-form" id="adminCreateUser"><label>Nome de usuário<input name="username" minlength="3" maxlength="32" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,31}" placeholder="ex.: usuario.duarte"></label><button class="admin-button" type="submit">Criar usuário</button></form><div id="adminCreateResult" aria-live="polite"></div>
         </section>
-        <section class="admin-card"><div class="admin-card-head"><div><h2>Usuários e permissões</h2><p>O administrador inicial é gerenciado pelas variáveis privadas do Railway.</p></div><div class="admin-heading-actions">${exportControl("Usuários e permissões",d.users.map(u=>({Usuário:u.username,Perfil:u.role,Estado:u.status,Origem:u.source}))) }<span class="admin-count">${d.users.length} contas</span></div></div>
+        <section class="admin-card"><div class="admin-card-head"><div><h2>Usuários e permissões</h2><p>O administrador inicial é gerenciado pelas variáveis privadas do Railway.</p></div><span class="admin-count">${d.users.length} contas</span></div>
           <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>USUÁRIO</th><th>PERFIL</th><th>ESTADO</th><th>ORIGEM</th><th>AÇÕES</th></tr></thead><tbody>
           ${d.users.map(u=>`<tr><td><b>${safe(u.username)}</b></td><td>${safe(u.role)}</td><td><span class="admin-state ${u.status==="Ativa"?"active":"blocked"}">${safe(u.status)}</span></td><td>${safe(u.source)}</td><td>${u.source==="Railway"?'<small>Configuração externa</small>':`<div class="admin-actions"><button data-admin-action="role" data-user="${safe(u.username)}" data-role="${u.role==="Admin"?"Visualizador":"Admin"}">${u.role==="Admin"?"Tornar Visualizador":"Tornar Admin"}</button><button data-admin-action="${u.status==="Ativa"?"block":"unblock"}" data-user="${safe(u.username)}">${u.status==="Ativa"?"Bloquear":"Desbloquear"}</button><button data-admin-action="reset" data-user="${safe(u.username)}">Reset de senha</button></div>`}</td></tr>`).join("")}
           </tbody></table></div></section>
         <section class="admin-card"><div class="admin-card-head"><div><h2>Cadastro de clientes e responsáveis</h2><p>Substitua a planilha oficial pelo arquivo atualizado. O servidor valida antes de trocar a versão ativa.</p></div></div>
           <form id="adminRosterForm" class="admin-upload-form"><label>Planilha oficial (.xlsx)<input type="file" id="adminRosterFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label><button class="admin-button" type="submit">Validar e substituir</button></form><div id="adminRosterResult" class="admin-inline-result" aria-live="polite">Cadastro carregado no caminho configurado pelo sistema.</div>
         </section>
-        <section class="admin-card"><div class="admin-card-head"><div><h2>Histórico de acessos</h2><p>Últimos registros de login; sem senhas ou tokens.</p></div>${exportControl("Histórico de acessos",(d.loginLogs||[]).map(l=>({"Data/hora":l.timestamp,Usuário:l.username,Resultado:l.result,Motivo:l.reason||""})))}</div>
+        <section class="admin-card"><div class="admin-card-head"><div><h2>Histórico de acessos</h2><p>Últimos registros de login; sem senhas ou tokens.</p></div></div>
           <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>DATA/HORA</th><th>USUÁRIO</th><th>RESULTADO</th><th>MOTIVO</th></tr></thead><tbody>${(d.loginLogs||[]).map(l=>`<tr><td>${safe(l.timestamp)}</td><td>${safe(l.username)}</td><td>${safe(l.result)}</td><td>${safe(l.reason||"—")}</td></tr>`).join("")||'<tr><td colspan="4" class="admin-empty">Nenhum login registrado nesta instância.</td></tr>'}</tbody></table></div>
         </section>
-        <section class="admin-card"><div class="admin-card-head"><div><h2>Auditoria administrativa</h2><p>Alterações de perfil, bloqueios, resets e substituição da planilha.</p></div>${exportControl("Auditoria administrativa",(d.adminLogs||[]).map(l=>({"Data/hora":l.timestamp,Ação:l.action,Responsável:l.actor,Alvo:l.target,Detalhe:l.detail})))}</div>
+        <section class="admin-card"><div class="admin-card-head"><div><h2>Auditoria administrativa</h2><p>Alterações de perfil, bloqueios, resets e substituição da planilha.</p></div></div>
           <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>DATA/HORA</th><th>AÇÃO</th><th>RESPONSÁVEL</th><th>ALVO</th><th>DETALHE</th></tr></thead><tbody>${(d.adminLogs||[]).map(l=>`<tr><td>${safe(l.timestamp)}</td><td>${safe(l.action)}</td><td>${safe(l.actor)}</td><td>${safe(l.target)}</td><td>${safe(l.detail)}</td></tr>`).join("")||'<tr><td colspan="5" class="admin-empty">Nenhuma ação administrativa registrada.</td></tr>'}</tbody></table></div>
         </section>`;
+      attachAdminExports(host);
       $("#adminCreateUser")?.addEventListener("submit",createUser);
       $("#adminRosterForm")?.addEventListener("submit",uploadRoster);
     }catch(err){host.innerHTML=`<div class="admin-heading"><div><span class="admin-eyebrow">CONTROLE E GOVERNANÇA</span><h1>Painel Admin<span>.</span></h1></div></div><div class="admin-error">${safe(err.message)}</div>`;}
@@ -187,10 +185,11 @@
     }catch(err){out.textContent=err.message;out.classList.add("error");}
   }
   async function handleClick(e){
-    const exportButton=e.target.closest("[data-admin-export-id]");if(exportButton){const dataset=exportDatasets.get(exportButton.dataset.adminExportId);if(!dataset){toast("Os dados para exportação não estão disponíveis.");return}try{await downloadCsv(dataset)}catch(err){toast(err.message)}return}
     const btn=e.target.closest("[data-admin-action]");if(!btn)return;
     const action=btn.dataset.adminAction,user=btn.dataset.user;
     try{
+      if(action==="export-dashboard"){const rows=dashboardData?.processes||[];const cols=[["Código","code"],["Cliente","client"],["Operadora","operator"],["Serviço","service"],["Categoria","category"],["Prioridade","priority"],["Status","status"],["Responsável","owner"],["Último contato","lastContact"]];downloadCsv("dashboard_geral.csv",cols.map(x=>x[0]),rows.map(row=>cols.map(x=>row[x[1]])));return;}
+      if(action==="export-panel"){exportAdminPanel(btn);return;}
       if(action==="reload-dashboard"){await loadDashboard();return;}
       if(action==="copy-token"){await navigator.clipboard.writeText(btn.dataset.token||"");toast("Token copiado.");return;}
       if(action==="role"){
