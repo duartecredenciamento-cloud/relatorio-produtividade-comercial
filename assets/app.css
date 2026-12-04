@@ -299,3 +299,7 @@
 @media(max-width:560px){.admin-heading{align-items:flex-start;flex-direction:column}.admin-kpis{grid-template-columns:1fr 1fr;gap:8px}.admin-kpi{padding:13px;min-height:98px}.admin-kpi strong{font-size:24px}.admin-card{padding:14px}.admin-create-form,.admin-upload-form{align-items:stretch;flex-direction:column}.admin-create-form .admin-button,.admin-upload-form .admin-button{width:100%}.admin-actions{min-width:210px}}
 .chart-heading-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px}.chart-heading-actions .export-button,.panel-heading>.export-button{height:29px;padding:0 9px;font-size:8px;white-space:nowrap}.admin-heading-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}.admin-heading-actions .outline-button{min-height:39px;padding:0 13px;font-size:10px}
 @media(max-width:520px){.chart-heading-actions{width:100%;justify-content:flex-start}.chart-heading-actions .export-button,.panel-heading>.export-button{height:27px}.admin-heading-actions{width:100%;justify-content:flex-start}.admin-heading-actions .outline-button{min-height:34px}}
+
+/* Resumo Executivo: os dois quadros de metas ocupam toda a largura disponível. */
+#view-resumo #goalBreakdowns{display:block;width:100%;max-width:none;grid-column:1/-1}
+#view-resumo #goalBreakdowns .goal-breakdown-grid{width:100%;max-width:none}
