@@ -7,32 +7,21 @@
   const completed = row => COMPLETED.some(x => norm(row.status) === x || norm(row.status).startsWith(x + " "));
   const overdue = row => ["META PENDENTE — LARANJA", "META PENDENTE — VERMELHA", "META PENDENTE — DATA NÃO INFORMADA"].includes(row.pendingClass);
   const pct = (count, total) => total > 0 ? Math.round(count / total * 1000) / 10 : 0;
-  function isoDay(value) {
-    const text = String(value || "").trim();
-    const match = text.match(/^(\d{4}-\d{2}-\d{2})(?:$|T)/);
-    return match && !Number.isNaN(Date.parse(`${match[1]}T00:00:00Z`)) ? match[1] : "";
-  }
-  function dayAge(lastContact, referenceDate) {
-    const contact = isoDay(lastContact);
-    const reference = isoDay(referenceDate) || new Date().toISOString().slice(0, 10);
-    if (!contact) return null;
-    return Math.floor((Date.parse(`${reference}T00:00:00Z`) - Date.parse(`${contact}T00:00:00Z`)) / 86400000);
-  }
-  const isGoal = row => Boolean(isoDay(row?.lastContact));
-  const isGoalCompleted = (row, referenceDate) => {
-    const age = dayAge(row?.lastContact, referenceDate);
-    return age !== null && age >= 0 && age <= 7;
+  const contactDate = row => {
+    const value = String(row?.lastContact || "").trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return null;
+    const stamp = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    const date = new Date(stamp);
+    return date.getUTCFullYear() === Number(match[1]) && date.getUTCMonth() === Number(match[2]) - 1 && date.getUTCDate() === Number(match[3]) ? stamp : null;
   };
-  const isGoalPending = (row, referenceDate) => {
-    const age = dayAge(row?.lastContact, referenceDate);
-    return age !== null && age > 7;
-  };
-  function goalSummary(rows, referenceDate) {
-    const goals = (rows || []).filter(isGoal);
-    const completedGoals = goals.filter(row => isGoalCompleted(row, referenceDate)).length;
-    const pendingGoals = goals.filter(row => isGoalPending(row, referenceDate)).length;
-    return { total: goals.length, completed: completedGoals, pending: pendingGoals,
-      completedRate: pct(completedGoals, goals.length), pendingRate: pct(pendingGoals, goals.length) };
+  const todayStamp = () => { const now = new Date(); return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()); };
+  const hasGoalDate = row => contactDate(row) !== null;
+  const goalRealized = row => { const stamp = contactDate(row); return stamp !== null && (todayStamp() - stamp) / 86400000 <= 7; };
+  const goalPending = row => { const stamp = contactDate(row); return stamp !== null && (todayStamp() - stamp) / 86400000 > 7; };
+  function metaSummary(rows) {
+    const goals = (rows || []).filter(hasGoalDate), realized = goals.filter(goalRealized).length, pending = goals.filter(goalPending).length;
+    return { total: goals.length, realized, pending, realizedRate: pct(realized, goals.length), pendingRate: pct(pending, goals.length) };
   }
   function matchesTimeline(row,t){
     if(!t)return true;const d=String(row.lastContact||"");
@@ -87,18 +76,17 @@
       return processKeys.has(key(row));
     });
   }
-  function goalBreakdown(rows, field, referenceDate) {
+  function goalBreakdown(rows, field) {
     const groups = new Map();
     const missing = field === "owner" ? "Responsável não identificado" : "Cliente não informado";
     for (const row of rows || []) {
-      // Metas são datadas: não dependem de status, inatividade ou prioridade.
-      if (!isGoal(row)) continue;
+      if (!hasGoalDate(row)) continue;
       const name = String(row[field] || missing).trim() || missing;
       if (!groups.has(name)) groups.set(name, { name, total: 0, completed: 0, pending: 0 });
       const item = groups.get(name);
       item.total++;
-      if (isGoalCompleted(row, referenceDate)) item.completed++;
-      if (isGoalPending(row, referenceDate)) item.pending++;
+      if (goalRealized(row)) item.completed++;
+      else if (goalPending(row)) item.pending++;
     }
     return [...groups.values()].map(item => ({
       ...item,
@@ -106,7 +94,7 @@
       pendingRate: pct(item.pending, item.total),
     })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"));
   }
-  const api = { pct, processSummary, ownerSummary, goalBreakdown, goalSummary, isGoal, isGoalCompleted, isGoalPending, dayAge, active, inactive, completed, overdue, filterProcesses, filterQualityRows, matchesTimeline };
+  const api = { pct, processSummary, ownerSummary, goalBreakdown, metaSummary, hasGoalDate, goalRealized, goalPending, active, inactive, completed, overdue, filterProcesses, filterQualityRows, matchesTimeline };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.DuarteMetrics = api;
 })();
