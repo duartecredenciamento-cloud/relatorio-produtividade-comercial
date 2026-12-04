@@ -55,6 +55,23 @@ def norm_text(value: object) -> str:
     return re.sub(r"[^A-Z0-9]+", " ", text.upper()).strip()
 
 
+def special_priority_scopes(value: object) -> set[str]:
+    """Resolve only explicit credentialing priority labels, including abbreviated workbook labels."""
+    text = norm_text(value)
+    if not text or "TODAS AS PRIORIDADES" in text or "EXCECAO" in text:
+        return set()
+    aliases = {
+        "CREDENCIAMENTO": "CREDENCIAMENTO",
+        "CREDENCIAMENTO EDITAL": "CREDENCIAMENTO",
+        "CRED EDITAL": "CREDENCIAMENTO",
+        "META CREDENCIAMENTO": "META CREDENCIAMENTO",
+        "META CREDENCIAMENTO EDITAL": "META CREDENCIAMENTO",
+        "META CRED EDITAL": "META CREDENCIAMENTO",
+    }
+    parts = re.split(r"\s+(?:E|OU)\s+|[,;/+]+", text)
+    return {aliases[part.strip()] for part in parts if part.strip() in aliases}
+
+
 def norm_key(value: object) -> str:
     return norm_text(value).replace(" ", "")
 
@@ -184,19 +201,20 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
             match_states.append("Cliente não resolvido")
             continue
         rows = mapping.get(key, [])
-        priority = norm_text(rec.get("priority", ""))
-        is_cred = priority == "CREDENCIAMENTO"
-        is_meta_cred = priority == "META CREDENCIAMENTO"
-        if is_cred or is_meta_cred:
-            scope = "CREDENCIAMENTO" if is_cred else "META CREDENCIAMENTO"
-            # Prefer an explicit client+priority mapping from the current workbook.
-            # Legacy "TODOS OS CLIENTES" rows remain supported as a fallback.
-            specific = [r for r in rows if norm_text(r.priority) == norm_text(scope)]
+        scopes = special_priority_scopes(rec.get("priority", ""))
+        if len(scopes) > 1:
+            owners.append("Responsável não identificado")
+            match_states.append("Prioridade do processo ambígua")
+            continue
+        if scopes:
+            scope = next(iter(scopes))
+            # Prefer an explicit client+priority mapping; otherwise use the shared ALL-CLIENTS rule.
+            specific = [r for r in rows if scope in special_priority_scopes(r.priority)]
             if specific:
                 names = sorted({canonical_responsible_name(r.responsible) for r in specific
                                 if str(r.responsible).strip()})
             else:
-                special = all_rows[all_rows.priority.map(norm_text) == norm_text(scope)]
+                special = all_rows[all_rows.priority.map(lambda value: scope in special_priority_scopes(value))]
                 names = sorted({canonical_responsible_name(name) for name in special.responsible.astype(str)
                                 if str(name).strip()})
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")

@@ -56,7 +56,8 @@
       const selected = activeFilter?.type === filterType && activeFilter.value === filterValue;
       const labelLimit = typeof window !== "undefined" && window.innerWidth <= 460 ? 18 : 30;
       const label = item.client.length > labelLimit ? `${item.client.slice(0, labelLimit - 1)}…` : item.client;
-      return `<g class="client-chart-row${selected ? " is-selected" : ""}" role="button" tabindex="0" data-visual-filter="${escapeHtml(filterType)}" data-filter-value="${escapeHtml(filterValue)}" data-filter-label="${escapeHtml(filterLabel)}" aria-pressed="${selected}"><title>${escapeHtml(item.client)}: ${item.count} processo(s). Clique para filtrar.</title><rect x="5" y="${y - 12}" width="748" height="25" rx="5" class="chart-row-hit"/><text x="12" y="${y + 4}" class="chart-client-label">${escapeHtml(label)}</text><rect x="${left}" y="${y - 7}" width="${w}" height="14" rx="7" class="chart-bar"/><text x="${Math.min(right + 9, left + w + 10)}" y="${y + 4}" class="chart-value-label">${item.count}</text></g>`;
+      const exportData = item.category ? ` data-export-category="${escapeHtml(item.category)}" data-export-status="${escapeHtml(item.status || "")}" data-export-client="${escapeHtml(item.filterClient || "")}"` : "";
+      return `<g class="client-chart-row${selected ? " is-selected" : ""}" role="button" tabindex="0" data-visual-filter="${escapeHtml(filterType)}" data-filter-value="${escapeHtml(filterValue)}" data-filter-label="${escapeHtml(filterLabel)}"${exportData} aria-pressed="${selected}"><title>${escapeHtml(item.client)}: ${item.count} processo(s). Clique para filtrar.</title><rect x="5" y="${y - 12}" width="748" height="25" rx="5" class="chart-row-hit"/><text x="12" y="${y + 4}" class="chart-client-label">${escapeHtml(label)}</text><rect x="${left}" y="${y - 7}" width="${w}" height="14" rx="7" class="chart-bar"/><text x="${Math.min(right + 9, left + w + 10)}" y="${y + 4}" class="chart-value-label">${item.count}</text></g>`;
     }).join("");
     const empty = entries.length ? "" : `<div class="chart-empty">Nenhum processo deste tipo no recorte atual.</div>`;
     return `<article class="panel chart-card"><div class="panel-heading"><div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(subtitle)}</p></div><div class="chart-heading-actions"><span class="chart-count">${entries.length} ${entryCountLabel}</span><button type="button" class="outline-button export-button" data-admin-only hidden data-export-panel>⇩ Exportar CSV</button></div></div>${empty}<div class="bar-chart-scroll"${entries.length ? "" : " hidden"}><svg class="client-bar-chart" viewBox="0 0 ${width} ${chartHeight}" role="img" aria-label="${escapeHtml(title)}">${grid}${bars}</svg></div><p class="chart-hint">Clique em uma barra para filtrar por cliente.</p></article>`;
@@ -97,18 +98,16 @@
   const FLOW_PALETTE = ["#39d59c", "#ffbd35", "#ff536d", "#16b87a", "#40bde8", "#a78bfa", "#f48fb1", "#7dd3fc"];
   function categoryBreakdowns(processes, service) {
     const rows=(Array.isArray(processes)?processes:[]).filter(row=>row.service===service&&String(row.category||"").trim());
-    const categories=[...new Set(rows.map(row=>String(row.category).trim()))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
-    return categories.map(category=>{
-      const grouped=new Map();
-      rows.filter(row=>String(row.category||"").trim()===category).forEach(row=>{
-        const client=String(row.client||"Cliente não informado").trim()||"Cliente não informado";
-        const status=String(row.status||"Sem status").trim()||"Sem status";
-        const label=`${status} × ${client}`,key=label.toLocaleLowerCase("pt-BR");
-        const item=grouped.get(key)||{client:label,filterClient:client,filterValue:client,filterType:"client",filterLabel:`Cliente: ${client}`,count:0};item.count++;grouped.set(key,item);
-      });
-      const entries=[...grouped.values()].sort((a,b)=>b.count-a.count||a.client.localeCompare(b.client,"pt-BR"));
-      return {category,entries};
+    const grouped=new Map();
+    rows.forEach(row=>{
+      const category=String(row.category||"").trim();
+      const client=String(row.client||"Cliente não informado").trim()||"Cliente não informado";
+      const status=String(row.status||"Sem status").trim()||"Sem status";
+      const key=[category,status,client].join("\u0000").toLocaleLowerCase("pt-BR");
+      const item=grouped.get(key)||{category,status,filterClient:client,client:`${category} · ${status} × ${client}`,filterType:"category",filterValue:category,filterLabel:`Categoria: ${category}`,count:0};
+      item.count++;grouped.set(key,item);
     });
+    return [...grouped.values()].sort((a,b)=>b.count-a.count||a.category.localeCompare(b.category,"pt-BR")||a.status.localeCompare(b.status,"pt-BR")||a.filterClient.localeCompare(b.filterClient,"pt-BR"));
   }
   function operationalModel(processes, service) {
     const rows = (Array.isArray(processes) ? processes : []).filter(row => row.service === service);
@@ -152,17 +151,16 @@
     const firstRows = service === "APROXIMAÇÃO" ? chart.clients : groupByClient(processes, row => service === "EXTENSÃO" ? isFinal(row) : isFinishing(row), service);
     const secondRows = service === "APROXIMAÇÃO" ? chart.statusByClient : groupByClient(processes, row => Boolean(normalize(row.status)) && !inactive(row.status) && !isFinal(row) && (service === "EXTENSÃO" || !isFinishing(row)), service);
     const flow = chart.flow.map(item => ({...item, filterType:item.filterType || "flow", filterValue:item.filterValue ?? item.key}));
-    const categoryCards=categoryBreakdowns(processes,service).map(({category,entries})=>barCard(`Categoria · ${category}`,`Distribuição por status e cliente nesta categoria`,entries,activeFilter,"combinação(ões)")).join("");
-    const emptyCategory=`<article class="panel chart-card"><div class="panel-heading"><div><h3>Distribuição por categoria</h3><p>Não há categorias preenchidas neste recorte.</p></div></div><div class="chart-empty">Sem categoria disponível nos dados atuais.</div></article>`;
-    return `<section class="credential-chart-grid" aria-label="Gráficos de ${escapeHtml(service)}">${flowCard({...chart,flow},activeFilter,service)}${barCard(first,"Processos agrupados pelos dados do módulo",firstRows,activeFilter)}${barCard(second,"Distribuição por cliente no filtro atual",secondRows,activeFilter)}${categoryCards||emptyCategory}</section>`;
+    const categoryEntries=categoryBreakdowns(processes,service);
+    const categoryChart=categoryEntries.length?barCard("Categoria · status × cliente","Todas as categorias no mesmo gráfico; clique para filtrar pela categoria",categoryEntries,activeFilter,"combinação(ões)"):`<article class="panel chart-card"><div class="panel-heading"><div><h3>Categoria · status × cliente</h3><p>Não há categorias preenchidas neste recorte.</p></div></div><div class="chart-empty">Sem categoria disponível nos dados atuais.</div></article>`;
+    return `<section class="credential-chart-grid" aria-label="Gráficos de ${escapeHtml(service)}">${flowCard({...chart,flow},activeFilter,service)}${barCard(first,"Processos agrupados pelos dados do módulo",firstRows,activeFilter)}${barCard(second,"Distribuição por cliente no filtro atual",secondRows,activeFilter)}${categoryChart}</section>`;
   }
 
   function renderCredenciamento(processes, activeFilter) {
     const chart = model(processes);
     const categories=categoryBreakdowns(processes,"CREDENCIAMENTO");
-    const categoryCards=categories.map(({category,entries})=>barCard(`Categoria · ${category}`,"Distribuição por status e cliente nesta categoria",entries,activeFilter,"combinação(ões)")).join("");
-    const emptyCategory=`<article class="panel chart-card"><div class="panel-heading"><div><h3>Distribuição por categoria</h3><p>Não há categorias preenchidas neste recorte.</p></div></div><div class="chart-empty">Sem categoria disponível nos dados atuais.</div></article>`;
-    return `<section class="credential-chart-grid" aria-label="Gráficos de credenciamento">${flowCard(chart, activeFilter, "CREDENCIAMENTO")}${barCard("Aguardando contrato × cliente", "Processos aguardando contrato por cliente", chart.awaiting, activeFilter)}${barCard("Em negociação × cliente", "Processos em negociação por cliente", chart.negotiation, activeFilter)}${categoryCards||emptyCategory}</section>`;
+    const categoryChart=categories.length?barCard("Categoria · status × cliente","Todas as categorias no mesmo gráfico; clique para filtrar pela categoria",categories,activeFilter,"combinação(ões)"):`<article class="panel chart-card"><div class="panel-heading"><div><h3>Categoria · status × cliente</h3><p>Não há categorias preenchidas neste recorte.</p></div></div><div class="chart-empty">Sem categoria disponível nos dados atuais.</div></article>`;
+    return `<section class="credential-chart-grid" aria-label="Gráficos de credenciamento">${flowCard(chart, activeFilter, "CREDENCIAMENTO")}${barCard("Aguardando contrato × cliente", "Processos aguardando contrato por cliente", chart.awaiting, activeFilter)}${barCard("Em negociação × cliente", "Processos em negociação por cliente", chart.negotiation, activeFilter)}${categoryChart}</section>`;
   }
 
   const api = { model, operationalModel, categoryBreakdowns, renderCredenciamento, renderOperational };
