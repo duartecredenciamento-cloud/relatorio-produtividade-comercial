@@ -55,25 +55,31 @@ def norm_text(value: object) -> str:
     return re.sub(r"[^A-Z0-9]+", " ", text.upper()).strip()
 
 
-def special_priority_scopes(value: object) -> set[str]:
-    """Resolve only explicit credentialing priority labels, including abbreviated workbook labels."""
-    text = norm_text(value)
-    if not text or "TODAS AS PRIORIDADES" in text or "EXCECAO" in text:
-        return set()
-    aliases = {
-        "CREDENCIAMENTO": "CREDENCIAMENTO",
-        "CREDENCIAMENTO EDITAL": "CREDENCIAMENTO",
-        "CRED EDITAL": "CREDENCIAMENTO",
-        "META CREDENCIAMENTO": "META CREDENCIAMENTO",
-        "META CREDENCIAMENTO EDITAL": "META CREDENCIAMENTO",
-        "META CRED EDITAL": "META CREDENCIAMENTO",
-    }
-    parts = re.split(r"\s+(?:E|OU)\s+|[,;/+]+", text)
-    return {aliases[part.strip()] for part in parts if part.strip() in aliases}
-
-
 def norm_key(value: object) -> str:
     return norm_text(value).replace(" ", "")
+
+
+def _priority_keys(value: object) -> set[str]:
+    """Return deterministic keys for priority labels and documented aliases.
+
+    The roster may spell edital scopes in short and expanded forms, and may
+    list both scopes in one cell. Generic all-priority rules stay separate.
+    """
+    text = norm_text(value)
+    if not text or "TODAS AS PRIORIDADES" in text:
+        return set()
+    keys: set[str] = set()
+    # Check META first; its label also contains the word CRED.
+    if re.search(r"\bMETA\s+CRED(?:ENCIAMENTO)?\s+EDITAL\b", text):
+        keys.add("META CREDENCIAMENTO EDITAL")
+    elif re.search(r"\bMETA\s+CRED(?:ENCIAMENTO)?\b", text):
+        keys.add("META CREDENCIAMENTO")
+    non_meta = re.sub(r"\bMETA\s+CRED(?:ENCIAMENTO)?(?:\s+EDITAL)?\b", " ", text)
+    if re.search(r"\bCRED(?:ENCIAMENTO)?\s+EDITAL\b", non_meta):
+        keys.add("CREDENCIAMENTO EDITAL")
+    elif text in {"CRED", "CREDENCIAMENTO"}:
+        keys.add("CREDENCIAMENTO")
+    return keys or {text}
 
 
 def is_inactive(status: object) -> bool:
@@ -201,22 +207,27 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
             match_states.append("Cliente não resolvido")
             continue
         rows = mapping.get(key, [])
-        scopes = special_priority_scopes(rec.get("priority", ""))
-        if len(scopes) > 1:
-            owners.append("Responsável não identificado")
-            match_states.append("Prioridade do processo ambígua")
-            continue
-        if scopes:
-            scope = next(iter(scopes))
-            # Prefer an explicit client+priority mapping; otherwise use the shared ALL-CLIENTS rule.
-            specific = [r for r in rows if scope in special_priority_scopes(r.priority)]
-            if specific:
-                names = sorted({canonical_responsible_name(r.responsible) for r in specific
-                                if str(r.responsible).strip()})
+        record_keys = _priority_keys(rec.get("priority", ""))
+        special_keys = {"CREDENCIAMENTO", "META CREDENCIAMENTO",
+                        "CREDENCIAMENTO EDITAL", "META CREDENCIAMENTO EDITAL"}
+        is_special = bool(record_keys & special_keys)
+        # Match explicit client+priority rows first. This recognizes short and
+        # expanded edital labels, including a cell that lists both scopes.
+        specific = [r for r in rows if record_keys & _priority_keys(r.priority)]
+        if specific:
+            names = sorted({canonical_responsible_name(r.responsible) for r in specific
+                            if str(r.responsible).strip()})
+            owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
+            if len(names) == 1:
+                match_states.append("Prioridade especial do cadastro" if is_special else "Cadastro oficial")
             else:
-                special = all_rows[all_rows.priority.map(lambda value: scope in special_priority_scopes(value))]
-                names = sorted({canonical_responsible_name(name) for name in special.responsible.astype(str)
-                                if str(name).strip()})
+                match_states.append("Prioridade especial sem regra única" if is_special else "Cadastro sem responsável único")
+            continue
+        if is_special:
+            # Older rosters may define special scopes under TODOS OS CLIENTES.
+            special = [r for _, r in all_rows.iterrows() if record_keys & _priority_keys(r.priority)]
+            names = sorted({canonical_responsible_name(r.responsible) for r in special
+                            if str(r.responsible).strip()})
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
             match_states.append("Prioridade especial do cadastro" if len(names) == 1 else "Prioridade especial sem regra única")
         else:
