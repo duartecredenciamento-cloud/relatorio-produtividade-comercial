@@ -7,6 +7,33 @@
   const completed = row => COMPLETED.some(x => norm(row.status) === x || norm(row.status).startsWith(x + " "));
   const overdue = row => ["META PENDENTE — LARANJA", "META PENDENTE — VERMELHA", "META PENDENTE — DATA NÃO INFORMADA"].includes(row.pendingClass);
   const pct = (count, total) => total > 0 ? Math.round(count / total * 1000) / 10 : 0;
+  function isoDay(value) {
+    const text = String(value || "").trim();
+    const match = text.match(/^(\d{4}-\d{2}-\d{2})(?:$|T)/);
+    return match && !Number.isNaN(Date.parse(`${match[1]}T00:00:00Z`)) ? match[1] : "";
+  }
+  function dayAge(lastContact, referenceDate) {
+    const contact = isoDay(lastContact);
+    const reference = isoDay(referenceDate) || new Date().toISOString().slice(0, 10);
+    if (!contact) return null;
+    return Math.floor((Date.parse(`${reference}T00:00:00Z`) - Date.parse(`${contact}T00:00:00Z`)) / 86400000);
+  }
+  const isGoal = row => Boolean(isoDay(row?.lastContact));
+  const isGoalCompleted = (row, referenceDate) => {
+    const age = dayAge(row?.lastContact, referenceDate);
+    return age !== null && age >= 0 && age <= 7;
+  };
+  const isGoalPending = (row, referenceDate) => {
+    const age = dayAge(row?.lastContact, referenceDate);
+    return age !== null && age > 7;
+  };
+  function goalSummary(rows, referenceDate) {
+    const goals = (rows || []).filter(isGoal);
+    const completedGoals = goals.filter(row => isGoalCompleted(row, referenceDate)).length;
+    const pendingGoals = goals.filter(row => isGoalPending(row, referenceDate)).length;
+    return { total: goals.length, completed: completedGoals, pending: pendingGoals,
+      completedRate: pct(completedGoals, goals.length), pendingRate: pct(pendingGoals, goals.length) };
+  }
   function matchesTimeline(row,t){
     if(!t)return true;const d=String(row.lastContact||"");
     if(t.start||t.end)return Boolean(d)&&(!t.start||d>=t.start)&&(!t.end||d<=t.end);
@@ -60,18 +87,18 @@
       return processKeys.has(key(row));
     });
   }
-  function goalBreakdown(rows, field) {
+  function goalBreakdown(rows, field, referenceDate) {
     const groups = new Map();
     const missing = field === "owner" ? "Responsável não identificado" : "Cliente não informado";
     for (const row of rows || []) {
-      // Os quadros de metas só consideram processos ativos com data de último contato.
-      if (!active(row) || !String(row.lastContact || "").trim()) continue;
+      // Metas são datadas: não dependem de status, inatividade ou prioridade.
+      if (!isGoal(row)) continue;
       const name = String(row[field] || missing).trim() || missing;
       if (!groups.has(name)) groups.set(name, { name, total: 0, completed: 0, pending: 0 });
       const item = groups.get(name);
       item.total++;
-      if (completed(row)) item.completed++;
-      else if (overdue(row) && String(row.lastContact || "").trim()) item.pending++;
+      if (isGoalCompleted(row, referenceDate)) item.completed++;
+      if (isGoalPending(row, referenceDate)) item.pending++;
     }
     return [...groups.values()].map(item => ({
       ...item,
@@ -79,7 +106,7 @@
       pendingRate: pct(item.pending, item.total),
     })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"));
   }
-  const api = { pct, processSummary, ownerSummary, goalBreakdown, active, inactive, completed, overdue, filterProcesses, filterQualityRows, matchesTimeline };
+  const api = { pct, processSummary, ownerSummary, goalBreakdown, goalSummary, isGoal, isGoalCompleted, isGoalPending, dayAge, active, inactive, completed, overdue, filterProcesses, filterQualityRows, matchesTimeline };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.DuarteMetrics = api;
 })();

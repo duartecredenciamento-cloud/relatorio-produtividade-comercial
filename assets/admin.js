@@ -2,8 +2,7 @@
   const $ = (s, root=document) => root.querySelector(s);
   const safe = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const fmt = v => new Intl.NumberFormat("pt-BR").format(Number(v) || 0);
-  let session = null, dashboardData=null;
-  window.DuarteAdmin={isAdmin:false};
+  let session = null;
   const api = async (url, options={}) => {
     const response = await fetch(url, {credentials:"same-origin", cache:"no-store", ...options,
       headers:{"Accept":"application/json", ...(options.body?{"Content-Type":"application/json"}:{}), ...(options.headers||{})}});
@@ -47,7 +46,6 @@
   async function init(){
     try{session=await api("/api/session");}catch{return;}
     const admin=session.role==="Admin";
-    window.DuarteAdmin={isAdmin:admin};
     setActiveAdminLinks(admin);
     const profile=$(".profile small");if(profile)profile.textContent=`${session.role} · sessão privada`;
     const avatar=$(".profile-avatar");if(avatar)avatar.textContent=(session.username||"DU").slice(0,2).toUpperCase();
@@ -66,17 +64,18 @@
     });
     document.addEventListener("visibilitychange",()=>{if(!document.hidden&&session?.role==="Admin"&&location.hash==="#dashboard-geral")loadDashboard()});
   }
-  function downloadCsv(name,headers,rows){if(!rows.length){toast("Não há dados para exportar.");return}const quote=v=>'"'+String(v??"").replaceAll('"','""')+'"';const csv=[headers.map(quote).join(";"),...rows.map(row=>row.map(quote).join(";"))].join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast("Exportação CSV criada.")}
-  function attachAdminExports(host){host.querySelectorAll(".admin-card").forEach(card=>{if(!card.querySelector(".admin-table,.admin-bars,.admin-alert-list"))return;const head=card.querySelector(".admin-card-head");if(!head||head.querySelector("[data-admin-action='export-panel']"))return;const button=document.createElement("button");button.type="button";button.className="outline-button";button.dataset.adminAction="export-panel";button.textContent="⇩ Exportar CSV";head.append(button)})}
-  function exportAdminPanel(button){const card=button.closest(".admin-card");if(!card)return;const title=card.querySelector("h2")?.textContent||"dados_admin";const slug=title.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"")||"dados_admin";const table=card.querySelector("table");if(table){const headers=[...table.querySelectorAll("thead th")].map(x=>x.textContent.trim());const rows=[...table.querySelectorAll("tbody tr")].map(tr=>[...tr.querySelectorAll("td")].map(td=>td.innerText.trim()));downloadCsv(`${slug}.csv`,headers,rows);return}const bars=[...card.querySelectorAll(".admin-bar-row")];if(bars.length){downloadCsv(`${slug}.csv`,["Serviço","Processos","Resumo"],bars.map(row=>[row.querySelector("b")?.textContent.trim(),row.querySelector("strong")?.textContent.trim(),row.querySelector("small")?.textContent.trim()]));return}const items=[...card.querySelectorAll(".admin-alert-list > div")];downloadCsv(`${slug}.csv`,["Item","Quantidade"],items.map(row=>[row.querySelector("span")?.textContent.trim(),row.querySelector("b")?.textContent.trim()]))}
   async function loadDashboard(){
     const host=$("#view-dashboard-geral");if(!host)return;
     host.innerHTML=`<div class="admin-heading"><div><span class="admin-eyebrow">VISÃO EXECUTIVA · DADOS REAIS</span><h1>Dashboard Geral<span>.</span></h1><p>Indicadores do recorte atual, respeitando os filtros globais aplicados.</p></div><button class="admin-button" data-admin-action="reload-dashboard">Atualizar dados</button></div><div class="admin-loading">Consolidando indicadores do sistema…</div>`;
     try{
       const query=filtersQuery();
       const d=await api("/api/admin/dashboard"+(query?"?"+query:""));
-      dashboardData=d;
-      const k=d.kpis||{}, services=d.services||[], owners=d.owners||[], procs=d.processes||[];
+      const k=d.kpis||{}, owners=d.owners||[], procs=d.processes||[];
+      const referenceDate=d.referenceDate||d.updatedAt;
+      const goalSummary=window.DuarteMetrics.goalSummary(procs,referenceDate);
+      const ownerGoals=new Map(window.DuarteMetrics.goalBreakdown(procs,"owner",referenceDate).map(x=>[x.name,x]));
+      const clientGoals=new Map(window.DuarteMetrics.goalBreakdown(procs,"client",referenceDate).map(x=>[x.name,x]));
+      const services=(d.services||[]).map(service=>{const serviceRows=procs.filter(p=>p.service===service.key);return {...service,total:serviceRows.length,goals:window.DuarteMetrics.goalSummary(serviceRows,referenceDate)}});
       const scope=query?"Filtros globais aplicados":"Todos os registros disponíveis";
       const max=Math.max(1,...services.map(x=>Number(x.active)||0));
       const normStatus=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().trim();
@@ -84,29 +83,28 @@
       const isInactive=p=>{const s=normStatus(p.status);return !!s&&inactiveNames.some(x=>s===x||s.startsWith(x+" "));};
       const isActive=p=>!!normStatus(p.status)&&!isInactive(p);
       const isDone=p=>["CONCLUIDO","REALIZADO","FINALIZADO","IMPLANTADO","JA CREDENCIADO"].some(x=>normStatus(p.status)===x||normStatus(p.status).startsWith(x+" "));
-      const activeRows=procs.filter(isActive), goalDone=activeRows.filter(isDone);
-      const goalPending=activeRows.filter(p=>!isDone(p)&&["META PENDENTE — LARANJA","META PENDENTE — VERMELHA","META PENDENTE — DATA NÃO INFORMADA"].includes(p.pendingClass));
-      const goalTotal=activeRows.length;
+      const activeRows=procs.filter(isActive), goalDone=goalSummary.completed, goalPending=goalSummary.pending;
+      const goalTotal=goalSummary.total;
       const inactiveTotal=procs.filter(isInactive).length;
-      const goalPendingRate=goalTotal>goalDone.length?Math.round(goalPending.length/(goalTotal-goalDone.length)*100):0;
-      const clients=Object.values(procs.reduce((acc,p)=>{const key=p.client||"Cliente não informado";(acc[key]??={name:key,processes:0,owners:new Set()}).processes++;if(p.owner)acc[key].owners.add(p.owner);return acc;},{})).sort((a,b)=>b.processes-a.processes).slice(0,12);
+      const goalPendingRate=goalSummary.pendingRate;
+      const clients=Object.values(procs.reduce((acc,p)=>{const key=p.client||"Cliente não informado";(acc[key]??={name:key,processes:0,owners:new Set()}).processes++;if(p.owner)acc[key].owners.add(p.owner);return acc;},{})).map(c=>({...c,goals:clientGoals.get(c.name)||{total:0,completed:0,pending:0,completedRate:0,pendingRate:0}})).sort((a,b)=>b.processes-a.processes).slice(0,12);
       const statuses=Object.entries(procs.reduce((acc,p)=>{const key=p.status||"Sem status";acc[key]=(acc[key]||0)+1;return acc;},{})).sort((a,b)=>b[1]-a[1]).slice(0,10);
       host.innerHTML=`
-        <div class="admin-heading"><div><span class="admin-eyebrow">VISÃO EXECUTIVA · ${safe(scope.toUpperCase())}</span><h1>Dashboard Geral<span>.</span></h1><p>Atualizado em ${safe(d.updatedAt||"aguardando primeira leitura")} · ${fmt(procs.length)} registros no recorte</p></div><div class="admin-heading-actions"><button class="outline-button" data-admin-action="export-dashboard">⇩ Exportar CSV</button><button class="admin-button" data-admin-action="reload-dashboard">↻ Atualizar dados</button></div></div>
+        <div class="admin-heading"><div><span class="admin-eyebrow">VISÃO EXECUTIVA · ${safe(scope.toUpperCase())}</span><h1>Dashboard Geral<span>.</span></h1><p>Atualizado em ${safe(d.updatedAt||"aguardando primeira leitura")} · ${fmt(procs.length)} registros no recorte</p></div><button class="admin-button" data-admin-action="reload-dashboard">↻ Atualizar dados</button></div>
         <section class="admin-kpis">
-          <article class="admin-kpi"><small>PROCESSOS ATIVOS</small><strong>${fmt(goalTotal)}</strong><span>${fmt(Math.max(0,goalTotal-goalDone.length))} em andamento</span></article>
-          <article class="admin-kpi"><small>CONCLUÍDOS</small><strong>${fmt(goalDone.length)}</strong><span>${fmt(goalTotal?goalDone.length/goalTotal*100:0)}% de conclusão</span></article>
-          <article class="admin-kpi"><small>PENDÊNCIAS</small><strong>${fmt(goalPending.length)}</strong><span>${fmt(inactiveTotal)} processos inativos</span></article>
+          <article class="admin-kpi"><small>PROCESSOS · TODAS AS LINHAS</small><strong>${fmt(procs.length)}</strong><span>Independente de status, data e prioridade</span></article>
+          <article class="admin-kpi"><small>PROCESSOS CONCLUÍDOS</small><strong>${fmt(activeRows.filter(isDone).length)}</strong><span>Status do processo · não é meta realizada</span></article>
+          <article class="admin-kpi"><small>PROCESSOS INATIVOS</small><strong>${fmt(inactiveTotal)}</strong><span>Classificação operacional por status</span></article>
           <article class="admin-kpi"><small>RESPONSÁVEIS</small><strong>${fmt(k.owners)}</strong><span>${fmt(k.unassigned)} sem identificação</span></article>
           <article class="admin-kpi"><small>CLIENTES</small><strong>${fmt(new Set(procs.map(p=>p.client).filter(Boolean)).size)}</strong><span>Clientes no recorte</span></article>
           <article class="admin-kpi"><small>TAXA DE CONCLUSÃO</small><strong>${fmt(k.completionRate)}%</strong><span>Concluídos / ativos</span></article>
-          <article class="admin-kpi"><small>TOTAL DE METAS CONSIDERADO</small><strong>${fmt(goalTotal)}</strong><span>Processos ativos; inativos excluídos</span></article>
-          <article class="admin-kpi"><small>METAS REALIZADAS</small><strong>${fmt(goalDone.length)}</strong><span>${fmt(goalTotal?goalDone.length/goalTotal*100:0)}% do total ativo</span></article>
-          <article class="admin-kpi"><small>METAS PENDENTES</small><strong>${fmt(goalPending.length)}</strong><span>${fmt(goalPendingRate)}% das metas em andamento</span></article>
+          <article class="admin-kpi"><small>TOTAL DE METAS</small><strong>${fmt(goalTotal)}</strong><span>Processos com data de último contato</span></article>
+          <article class="admin-kpi"><small>METAS REALIZADAS</small><strong>${fmt(goalDone)}</strong><span>${fmt(goalSummary.completedRate)}% · último contato nos últimos 7 dias</span></article>
+          <article class="admin-kpi"><small>METAS PENDENTES · DATA &gt; 7 DIAS</small><strong>${fmt(goalPending)}</strong><span>${fmt(goalPendingRate)}% do total de metas</span></article>
         </section>
         <section class="admin-dashboard-grid">
-          <article class="admin-card"><div class="admin-card-head"><div><h2>Distribuição por serviço</h2><p>Processos ativos por módulo</p></div></div>
-            <div class="admin-bars">${services.map(s=>`<div class="admin-bar-row"><div><b>${safe(s.name)}</b><strong>${fmt(s.active)}</strong></div><div class="admin-bar-track"><i style="width:${Math.max(0,Math.min(100,(Number(s.active)||0)/max*100))}%"></i></div><small>${fmt(s.completed)} concluídos · ${fmt(s.pending)} pendentes</small></div>`).join("")||'<p class="admin-empty">Sem dados disponíveis.</p>'}</div>
+          <article class="admin-card"><div class="admin-card-head"><div><h2>Distribuição por serviço</h2><p>Todas as linhas por serviço; metas usam a data do último contato</p></div></div>
+            <div class="admin-bars">${services.map(s=>`<div class="admin-bar-row"><div><b>${safe(s.name)}</b><strong>${fmt(s.total)} processos</strong></div><div class="admin-bar-track"><i style="width:${Math.max(0,Math.min(100,(Number(s.total)||0)/Math.max(1,...services.map(x=>x.total))*100))}%"></i></div><small>${fmt(s.goals.total)} metas · ${fmt(s.goals.completed)} realizadas · ${fmt(s.goals.pending)} pendentes</small></div>`).join("")||'<p class="admin-empty">Sem dados disponíveis.</p>'}</div>
           </article>
           <article class="admin-card"><div class="admin-card-head"><div><h2>Qualidade e atenção</h2><p>Itens que exigem revisão</p></div></div>
             <div class="admin-alert-list">
@@ -121,18 +119,17 @@
         </section>
         <section class="admin-dashboard-grid">
           <article class="admin-card"><div class="admin-card-head"><div><h2>Clientes com maior volume</h2><p>Quantidade de processos no recorte</p></div></div>
-            <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>CLIENTE</th><th>PROCESSOS</th><th>RESPONSÁVEIS</th></tr></thead><tbody>${clients.map(c=>`<tr><td>${safe(c.name)}</td><td>${fmt(c.processes)}</td><td>${fmt(c.owners.size)}</td></tr>`).join("")||'<tr><td colspan="3" class="admin-empty">Sem clientes no recorte.</td></tr>'}</tbody></table></div>
+            <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>CLIENTE</th><th>PROCESSOS</th><th>METAS</th><th>REALIZADAS</th><th>PENDENTES</th><th>RESPONSÁVEIS</th></tr></thead><tbody>${clients.map(c=>`<tr><td>${safe(c.name)}</td><td>${fmt(c.processes)}</td><td>${fmt(c.goals.total)}</td><td>${fmt(c.goals.completed)} (${fmt(c.goals.completedRate)}%)</td><td>${fmt(c.goals.pending)} (${fmt(c.goals.pendingRate)}%)</td><td>${fmt(c.owners.size)}</td></tr>`).join("")||'<tr><td colspan="6" class="admin-empty">Sem clientes no recorte.</td></tr>'}</tbody></table></div>
           </article>
           <article class="admin-card"><div class="admin-card-head"><div><h2>Distribuição por status</h2><p>Processos por situação atual</p></div></div>
             <div class="admin-alert-list">${statuses.map(([name,count])=>`<div><span>${safe(name)}</span><b>${fmt(count)}</b></div>`).join("")||'<p class="admin-empty">Sem status disponíveis.</p>'}</div>
           </article>
         </section>
         <article class="admin-card admin-table-card"><div class="admin-card-head"><div><h2>Resultado por responsável</h2><p>Carteira, conclusão e pendências</p></div></div>
-          <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>RESPONSÁVEL</th><th>CLIENTES</th><th>PROCESSOS</th><th>CONCLUÍDOS</th><th>PENDÊNCIAS</th><th>CONCLUSÃO</th></tr></thead><tbody>
-          ${owners.map(o=>`<tr><td>${safe(o.name)}</td><td>${fmt(o.clients)}</td><td>${fmt(o.processes)}</td><td>${fmt(o.completed)}</td><td>${fmt(o.pending)}</td><td><span class="admin-rate">${fmt(o.completionRate)}%</span></td></tr>`).join("")||'<tr><td colspan="6" class="admin-empty">Nenhum responsável disponível.</td></tr>'}
+          <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>RESPONSÁVEL</th><th>CLIENTES</th><th>PROCESSOS</th><th>METAS</th><th>REALIZADAS</th><th>PENDENTES</th><th>CONCLUSÃO DE PROCESSOS</th></tr></thead><tbody>
+          ${owners.map(o=>{const g=ownerGoals.get(o.name)||{total:0,completed:0,pending:0,completedRate:0,pendingRate:0};return `<tr><td>${safe(o.name)}</td><td>${fmt(o.clients)}</td><td>${fmt(o.processes)}</td><td>${fmt(g.total)}</td><td>${fmt(g.completed)} (${fmt(g.completedRate)}%)</td><td>${fmt(g.pending)} (${fmt(g.pendingRate)}%)</td><td><span class="admin-rate">${fmt(o.completionRate)}%</span></td></tr>`}).join("")||'<tr><td colspan="7" class="admin-empty">Nenhum responsável disponível.</td></tr>'}
           </tbody></table></div></article>
-        <p class="admin-footnote">A evolução temporal não é exibida porque o pacote recebido não contém histórico consolidado confiável. Os indicadores refletem exclusivamente os registros disponíveis no recorte.</p>`;
-      attachAdminExports(host);
+        <p class="admin-footnote">Processos correspondem a todas as linhas carregadas. Metas são somente linhas com data de último contato; realizadas têm data nos últimos 7 dias e pendentes têm data anterior a esse período. Distribuição por responsável segue a planilha oficial e suas prioridades; a coluna Operador não participa do cálculo. Sem histórico confiável, não exibimos evolução temporal.</p>`;
     }catch(err){host.innerHTML=`<div class="admin-heading"><div><span class="admin-eyebrow">VISÃO EXECUTIVA</span><h1>Dashboard Geral<span>.</span></h1></div></div><div class="admin-error">${safe(err.message)}</div>`;}
   }
   async function loadAdmin(){
@@ -158,7 +155,6 @@
         <section class="admin-card"><div class="admin-card-head"><div><h2>Auditoria administrativa</h2><p>Alterações de perfil, bloqueios, resets e substituição da planilha.</p></div></div>
           <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>DATA/HORA</th><th>AÇÃO</th><th>RESPONSÁVEL</th><th>ALVO</th><th>DETALHE</th></tr></thead><tbody>${(d.adminLogs||[]).map(l=>`<tr><td>${safe(l.timestamp)}</td><td>${safe(l.action)}</td><td>${safe(l.actor)}</td><td>${safe(l.target)}</td><td>${safe(l.detail)}</td></tr>`).join("")||'<tr><td colspan="5" class="admin-empty">Nenhuma ação administrativa registrada.</td></tr>'}</tbody></table></div>
         </section>`;
-      attachAdminExports(host);
       $("#adminCreateUser")?.addEventListener("submit",createUser);
       $("#adminRosterForm")?.addEventListener("submit",uploadRoster);
     }catch(err){host.innerHTML=`<div class="admin-heading"><div><span class="admin-eyebrow">CONTROLE E GOVERNANÇA</span><h1>Painel Admin<span>.</span></h1></div></div><div class="admin-error">${safe(err.message)}</div>`;}
@@ -188,8 +184,6 @@
     const btn=e.target.closest("[data-admin-action]");if(!btn)return;
     const action=btn.dataset.adminAction,user=btn.dataset.user;
     try{
-      if(action==="export-dashboard"){const rows=dashboardData?.processes||[];const cols=[["Código","code"],["Cliente","client"],["Operadora","operator"],["Serviço","service"],["Categoria","category"],["Prioridade","priority"],["Status","status"],["Responsável","owner"],["Último contato","lastContact"]];downloadCsv("dashboard_geral.csv",cols.map(x=>x[0]),rows.map(row=>cols.map(x=>row[x[1]])));return;}
-      if(action==="export-panel"){exportAdminPanel(btn);return;}
       if(action==="reload-dashboard"){await loadDashboard();return;}
       if(action==="copy-token"){await navigator.clipboard.writeText(btn.dataset.token||"");toast("Token copiado.");return;}
       if(action==="role"){
