@@ -31,12 +31,12 @@
     </nav>
     <div class="sidebar-bottom">
       <div class="source-card"><div class="source-card-top"><span class="status-lamp" id="connectionLamp"></span><span id="sourceMode">CARREGANDO DADOS</span></div><p id="sourceUpdated">Iniciando leitura das matrizes.</p><button class="source-action" data-action="refresh">Atualizar agora <span>↻</span></button><details class="roster-upload" data-admin-only hidden><summary>Atualizar responsáveis</summary><div class="roster-upload-body"><label for="rosterFile">Substituir cadastro oficial (.xlsx)</label><input id="rosterFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><small id="rosterUploadStatus" role="status" aria-live="polite">A planilha é validada antes de substituir o cadastro atual.</small></div></details></div>
-      <div class="profile"><div class="profile-avatar">DU</div><div><b>Duarte</b><small>Relatório comercial · sessão privada</small></div><button class="profile-logout" id="logoutButton" type="button" title="Encerrar sessão">Sair</button><button class="profile-more" id="fullscreen" title="Tela cheia">⛶</button></div>
+      <div class="profile"><button class="profile-avatar profile-open" type="button" aria-label="Editar perfil de Duarte" title="Editar perfil">DU</button><div class="profile-identity"><b id="profileDisplayName">Duarte</b><small>Relatório comercial · sessão privada</small></div><button class="profile-logout" id="logoutButton" type="button" title="Encerrar sessão">Sair</button><button class="profile-more" id="fullscreen" title="Tela cheia">⛶</button></div>
     </div>
   </aside>
   <main class="main-area">
     <header class="topbar"><div class="top-left"><button id="menuToggle" class="icon-button menu-toggle" aria-label="Abrir menu">☰</button><div class="breadcrumbs"><span>Duarte</span><i>/</i><b id="crumb">Resumo executivo</b></div></div>
-      <div class="top-right"><label class="global-search"><span>⌕</span><input id="globalSearch" placeholder="Buscar cliente ou operadora" autocomplete="off"><kbd>Ctrl K</kbd></label><button class="icon-button notification" id="alertsButton" title="Alertas">♧<i></i></button><div class="top-avatar">DU</div></div>
+      <div class="top-right"><label class="global-search"><span>⌕</span><input id="globalSearch" placeholder="Buscar cliente ou operadora" autocomplete="off"><kbd>Ctrl K</kbd></label><button class="icon-button notification" id="alertsButton" title="Alertas">♧<i></i></button><button class="top-avatar profile-open" type="button" aria-label="Editar perfil de Duarte" title="Editar perfil">DU</button></div>
     </header>
     <div class="content-wrap">
       <div class="global-filterbar panel" id="globalFilters" aria-label="Filtros globais">
@@ -74,7 +74,19 @@
     </div>
   </main>
 </div>
-<div class="mobile-scrim" id="scrim"></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/assets/data-service.js?v=20261204.2"></script><script src="/assets/dashboard-metrics.js?v=20261204.3"></script><script src="/assets/charts.js?v=20261204.2"></script><script src="/assets/app.js?v=20261204.3"></script><script src="/assets/admin.js?v=20261204.3"></script>
+<div class="mobile-scrim" id="scrim"></div>
+<div class="profile-dialog-backdrop" id="profileDialog" hidden>
+  <section class="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="profileDialogTitle" aria-describedby="profilePhotoHelp" tabindex="-1">
+    <div class="profile-dialog-heading"><div><span class="profile-dialog-kicker">SUA CONTA</span><h2 id="profileDialogTitle">Personalizar perfil</h2><p>Edite como seu perfil aparece no painel. Seu login permanece igual.</p></div><button class="profile-dialog-close" type="button" data-profile-close aria-label="Fechar">×</button></div>
+    <form id="profileForm" novalidate>
+      <label class="profile-name-field" for="profileNameInput">Nome exibido<input id="profileNameInput" name="displayName" type="text" maxlength="80" autocomplete="name" required></label>
+      <div class="profile-photo-row"><div class="profile-photo-preview" id="profilePhotoPreview" aria-label="Prévia da foto do perfil">DU</div><div class="profile-photo-controls"><b>Foto do perfil</b><small id="profilePhotoHelp">PNG, JPEG ou WebP · até 2 MB</small><div class="profile-photo-actions"><button class="outline-button" id="chooseProfilePhoto" type="button">Escolher foto</button><button class="outline-button" id="removeProfilePhoto" type="button" hidden>Remover foto</button></div><input id="profilePhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>
+      <div class="profile-form-message" id="profileMessage" role="status" aria-live="polite"></div>
+      <div class="profile-dialog-actions"><button class="outline-button" type="button" data-profile-close>Cancelar</button><button class="button button-primary" id="saveProfileButton" type="submit">Salvar alterações</button></div>
+    </form>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/assets/data-service.js?v=20261204.2"></script><script src="/assets/dashboard-metrics.js?v=20261204.3"></script><script src="/assets/charts.js?v=20261204.2"></script><script src="/assets/app.js?v=20261204.3"></script><script src="/assets/admin.js?v=20261204.3"></script><script src="/assets/profile.js?v=20261207.1"></script>
 </body>
 </html>

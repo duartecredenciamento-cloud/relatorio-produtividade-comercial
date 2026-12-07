@@ -25,6 +25,7 @@ import zipfile
 from http.cookies import SimpleCookie
 
 import pandas as pd
+from PIL import Image, UnidentifiedImageError
 
 from src.data_loader import (de_duplicate, list_matrix_files, read_aliases, read_manual_csv,
                              read_matrix, read_responsibles, stable_fingerprint)
@@ -80,6 +81,10 @@ _login_attempts = {}
 _login_attempts_lock = threading.Lock()
 _accounts_lock = threading.RLock()
 _ACCOUNTS_FILE = APPDATA / "accounts.json"
+_PROFILE_FILE = APPDATA / "profiles.json"
+_PROFILE_MAX_IMAGE_BYTES = 2 * 1024 * 1024
+_PROFILE_MAX_IMAGE_PIXELS = 12_000_000
+_profile_lock = threading.RLock()
 _PASSWORD_ITERATIONS = 310_000
 
 _ADMIN_LOG = APPDATA / "auditoria_admin.jsonl"
@@ -379,6 +384,105 @@ def _save_accounts_for_admin(accounts):
     try: os.chmod(tmp, 0o600)
     except OSError: pass
     os.replace(tmp, _ACCOUNTS_FILE)
+
+
+def _load_profiles():
+    with _profile_lock:
+        try:
+            data = json.loads(_PROFILE_FILE.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError, TypeError) as exc:
+            raise RuntimeError("Dados de perfil indisponíveis.") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("Dados de perfil indisponíveis.")
+    return data
+
+
+def _save_profiles(profiles):
+    _PROFILE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temporary = _PROFILE_FILE.with_name(_PROFILE_FILE.name + ".tmp")
+    temporary.write_text(json.dumps(profiles, ensure_ascii=False), encoding="utf-8")
+    try:
+        os.chmod(temporary, 0o600)
+    except OSError:
+        pass
+    os.replace(temporary, _PROFILE_FILE)
+
+
+def get_profile(username):
+    profiles = _load_profiles()
+    stored = profiles.get(username, {})
+    if not isinstance(stored, dict):
+        stored = {}
+    fallback = "Duarte" if username.casefold() == os.environ.get("DASHBOARD_USER", "").casefold() else username
+    display_name = str(stored.get("displayName", "")).strip() or fallback
+    photo = stored.get("photo")
+    if not isinstance(photo, str) or not photo.startswith("data:image/png;base64,"):
+        photo = None
+    return {"displayName": display_name[:80], "photo": photo}
+
+
+def _validated_profile_photo(data_url):
+    match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]*={0,2})", str(data_url or ""))
+    if not match:
+        raise ValueError("Use uma imagem PNG, JPEG ou WebP válida.")
+    expected_format = {"png": "PNG", "jpeg": "JPEG", "webp": "WEBP"}[match.group(1)]
+    try:
+        content = base64.b64decode(match.group(2), validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("O arquivo de imagem não pôde ser validado.") from exc
+    if not content or len(content) > _PROFILE_MAX_IMAGE_BYTES:
+        raise ValueError("A foto deve ter no máximo 2 MB.")
+    try:
+        with io.BytesIO(content) as stream:
+            with Image.open(stream) as source:
+                if source.format != expected_format:
+                    raise ValueError("O formato real da imagem não corresponde ao arquivo enviado.")
+                width, height = source.size
+                if width < 1 or height < 1 or width * height > _PROFILE_MAX_IMAGE_PIXELS:
+                    raise ValueError("A imagem excede as dimensões permitidas.")
+                source.verify()
+        with Image.open(io.BytesIO(content)) as source:
+            source.load()
+            has_alpha = source.mode in {"RGBA", "LA"} or "transparency" in source.info
+            image = source.convert("RGBA" if has_alpha else "RGB")
+            image.thumbnail((512, 512), Image.Resampling.LANCZOS)
+            output = io.BytesIO()
+            image.save(output, format="PNG", optimize=True)
+            normalized = output.getvalue()
+    except ValueError:
+        raise
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise ValueError("O conteúdo enviado não é uma imagem íntegra e decodificável.") from exc
+    if not normalized or len(normalized) > 4 * 1024 * 1024:
+        raise ValueError("Não foi possível preparar a foto dentro do limite permitido.")
+    return "data:image/png;base64," + base64.b64encode(normalized).decode("ascii")
+
+
+def update_profile(username, payload):
+    if not isinstance(payload, dict):
+        raise ValueError("Dados de perfil inválidos.")
+    display_name = str(payload.get("displayName", "")).strip()
+    if len(display_name) > 80 or any(ord(char) < 32 for char in display_name):
+        raise ValueError("O nome exibido deve ter até 80 caracteres e não pode conter controles.")
+    photo = payload.get("photo")
+    if photo is not None:
+        photo = _validated_profile_photo(photo)
+    elif payload.get("removePhoto"):
+        photo = None
+    else:
+        photo = get_profile(username).get("photo")
+    with _profile_lock:
+        profiles = _load_profiles()
+        current = profiles.get(username, {})
+        if not isinstance(current, dict):
+            current = {}
+        current["displayName"] = display_name
+        current["photo"] = photo
+        profiles[username] = current
+        _save_profiles(profiles)
+    return get_profile(username)
 
 
 def admin_users_payload(handler):
@@ -1034,6 +1138,9 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path=="/api/session":
             username = self._session_username()
             return self.send_json({"authenticated":True,"username":username,"role":"Admin" if self._is_admin(username) else "Visualizador"})
+        if parsed.path=="/api/profile":
+            username = self._session_username()
+            return self.send_json(get_profile(username))
         if parsed.path=="/api/admin/users":
             if not self.require_admin(): return
             return self.send_json(admin_users_payload(self))
@@ -1044,7 +1151,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require_admin(): return
             return self.send_json(STORE.snapshot(parse_qs(parsed.query)))
         if parsed.path=="/api/dashboard":return self.send_json(STORE.snapshot(parse_qs(parsed.query)))
-        allowed={"assets/styles.css","assets/app.css","assets/data-service.js","assets/dashboard-metrics.js","assets/charts.js","assets/app.js","assets/admin.js","assets/reset-password.js"}
+        allowed={"assets/styles.css","assets/app.css","assets/data-service.js","assets/dashboard-metrics.js","assets/charts.js","assets/app.js","assets/admin.js","assets/profile.js","assets/reset-password.js"}
         relative=parsed.path.lstrip("/")
         if relative not in allowed:return self.send_json({"error":"Recurso não encontrado."},404)
         return self.send_file(relative)
@@ -1153,9 +1260,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorize():return
         try:
             n=int(self.headers.get("Content-Length","0"))
-            limit = 8_000_000 if parsed.path in {"/api/responsibles", "/api/admin/export.csv"} else 20000
+            limit = 8_000_000 if parsed.path in {"/api/responsibles", "/api/admin/export.csv"} else (3_000_000 if parsed.path == "/api/profile" else 20000)
             if n<0 or n>limit:return self.send_json({"error":"Requisição muito grande."},413)
             body=json.loads(self.rfile.read(n) or b"{}")
+            if parsed.path == "/api/profile":
+                return self.send_json(update_profile(self._session_username(), body))
             if (parsed.path.startswith("/api/admin/") or parsed.path=="/api/responsibles") and not self.require_admin(): return
             if parsed.path=="/api/admin/export.csv":
                 content, filename = _admin_export_csv(body)
