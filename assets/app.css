@@ -305,15 +305,24 @@
 #view-resumo #goalBreakdowns .goal-breakdown-grid{width:100%;max-width:none}
 
 
-/* Cores de destaque dos KPIs de processos no resumo e nas abas de operação. */
-.kpi-card[data-tone="green-fill"]{border-color:#8be9ba;background:linear-gradient(145deg,#c5f3db,#8ee3b7);box-shadow:inset 0 1px #ffffffa8,0 10px 26px #02081324}
-.kpi-card[data-tone="green-fill"] .kpi-top,.kpi-card[data-tone="green-fill"] .kpi-foot{color:#174a35}
-.kpi-card[data-tone="green-fill"] .kpi-value{color:#103d2b}
-.kpi-card[data-tone="green-fill"] .kpi-icon{color:#14583b;background:#e8fff2}
-.kpi-card[data-tone="orange-fill"]{border-color:#ffc46d;background:linear-gradient(145deg,#ffbd58,#f28b22);box-shadow:inset 0 1px #fff5d8a8,0 10px 26px #02081324}
-.kpi-card[data-tone="orange-fill"] .kpi-top,.kpi-card[data-tone="orange-fill"] .kpi-foot{color:#55300c}
-.kpi-card[data-tone="orange-fill"] .kpi-value{color:#402307}
-.kpi-card[data-tone="orange-fill"] .kpi-icon{color:#8a4707;background:#ffe2ae}
-.kpi-card[data-tone="green-fill"] .kpi-top,.kpi-card[data-tone="orange-fill"] .kpi-top{font-weight:700}
-.kpi-card.interactive-card[data-tone="green-fill"]:hover,.kpi-card.interactive-card[data-tone="green-fill"]:focus-visible,.kpi-card.interactive-card[data-tone="orange-fill"]:hover,.kpi-card.interactive-card[data-tone="orange-fill"]:focus-visible{filter:brightness(1.04);border-color:#fff;box-shadow:0 0 0 2px #ffffff55,0 10px 24px #02091440}
-.kpi-card.interactive-card[data-tone="green-fill"].is-selected,.kpi-card.interactive-card[data-tone="orange-fill"].is-selected{outline:2px solid #f1f7ff;outline-offset:2px}
+/* Conjuntos de indicadores: processos em laranja, metas em azul-claro e inativos em vermelho. */
+.kpi-card[data-kpi-group="process"]{border-color:#f2a13b;background:linear-gradient(135deg,#ffc36f,#ff9c2b);color:#35240f;box-shadow:inset 0 1px #fff8,0 8px 22px #c7741c24}
+.kpi-card[data-kpi-group="process"] .kpi-top{color:#4d3417}
+.kpi-card[data-kpi-group="process"] .kpi-value{color:#2e200d}
+.kpi-card[data-kpi-group="process"] .kpi-foot{color:#5c411f}
+.kpi-card[data-kpi-group="process"] .kpi-icon{color:#744612;background:#fff4df}
+.kpi-card[data-kpi-group="process"].interactive-card:hover,.kpi-card[data-kpi-group="process"].interactive-card:focus-visible,.kpi-card[data-kpi-group="process"].interactive-card.is-selected{border-color:#fff1d1;box-shadow:inset 0 0 0 1px #fff8,0 10px 25px #8c4e172e}
+.kpi-card[data-kpi-group="goal"]{border-color:#82c9ed;background:linear-gradient(135deg,#d9f3ff,#b2e2fa);color:#16364b;box-shadow:inset 0 1px #fff9,0 8px 22px #3189b41a}
+.kpi-card[data-kpi-group="goal"] .kpi-top{color:#28536b}
+.kpi-card[data-kpi-group="goal"] .kpi-value{color:#103852}
+.kpi-card[data-kpi-group="goal"] .kpi-foot{color:#315d75}
+.kpi-card[data-kpi-group="goal"] .kpi-icon{color:#0f6287;background:#f0fbff}
+.kpi-card[data-kpi-group="goal"].interactive-card:hover,.kpi-card[data-kpi-group="goal"].interactive-card:focus-visible,.kpi-card[data-kpi-group="goal"].interactive-card.is-selected{border-color:#f2fcff;box-shadow:inset 0 0 0 1px #fff9,0 10px 25px #12698c25}
+.kpi-card[data-kpi-group="inactive"]{border-color:#ff6c7c77;background:linear-gradient(145deg,#301b2a,#171a2e)}
+.multi-filter-selection{display:flex;align-items:center;justify-content:flex-start;padding:0 0 7px;margin:0 0 7px;border-bottom:1px solid #ffffff12}
+.multi-filter-select-all{min-height:28px;padding:0 9px;border:1px solid #40bde842;border-radius:7px;background:#40bde812;color:#bdefff;font-size:9px;font-weight:650;cursor:pointer}
+.multi-filter-select-all:hover{border-color:#40bde8a8;background:#40bde822;color:#effcff}
+.multi-filter-select-all:focus-visible{outline:2px solid #83e1f5;outline-offset:2px}
+.multi-filter-select-all:disabled{opacity:.45;cursor:not-allowed}
+.multi-filter-list{max-height:245px}
+.timeline-select-all-wrap{display:flex;justify-content:flex-end;padding:1px 2px 0}

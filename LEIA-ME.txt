@@ -1,18 +1,7 @@
-DUARTE · PRODUTIVIDADE COMERCIAL
+ATUALIZAÇÃO DO PAINEL DUARTE
 
-1. Configure DASHBOARD_USER e DASHBOARD_PASSWORD nas variáveis privadas do serviço. Essa conta é o administrador inicial.
-2. Instale as dependências: pip install -r requirements.txt
-3. Inicie: python app_server.py
-4. Acesse /login.html.
+Copie os arquivos mantendo os caminhos relativos para a pasta do projeto.
+O pacote contém apenas os arquivos de interface alterados e os testes de regressão.
+O cadastro oficial de responsáveis revisado é entregue separadamente, não dentro deste pacote.
 
-Perfis:
-- Admin: Painel Admin, Dashboard Geral, gerenciamento de usuários, logs e atualização da planilha oficial.
-- Visualizador: áreas operacionais autorizadas; sem acesso administrativo.
-
-A planilha oficial não acompanha este pacote para evitar distribuir dados reais. Para instalar ou substituir o cadastro, entre como Admin e utilize Painel Admin > Cadastro de clientes e responsáveis; o servidor valida o arquivo antes de substituir a versão ativa.
-
-Tokens de criação/reset de senha são de uso único e expiram em 30 minutos. O usuário define sua senha em /reset-senha.html. A conta administradora inicial tem senha gerenciada pelas variáveis privadas do Railway.
-
-Mantenha APPDATA_DIR em armazenamento persistente e protegido. Não inclua credenciais, logs ou matrizes operacionais no pacote.
-
-Não foi realizado deploy nem alteração remota. As matrizes reais não acompanham o pacote; a associação efetiva em produção depende dos arquivos configurados no ambiente.
+Não inclui matrizes operacionais, registros, logs ou credenciais.

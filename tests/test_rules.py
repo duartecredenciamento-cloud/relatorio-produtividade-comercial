@@ -61,6 +61,36 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(result.client_match.tolist(), ["Prioridade especial do cadastro", "Prioridade especial do cadastro", "Cadastro oficial"])
 
 
+    def test_niziane_scope_is_client_specific_except_global_meta_credenciamento(self):
+        clients = ["EMS", "MULHER MODERNA", "CLÍNICA SPORT FISIO CENTER"]
+        records = pd.DataFrame([
+            {"client": client, "priority": priority}
+            for client in ["VIVENCY", *clients]
+            for priority in ["REAJUSTE", "CREDENCIAMENTO", "CRED. EDITAL", "META CRED. EDITAL", "META CREDENCIAMENTO"]
+        ])
+        roster = pd.DataFrame([
+            {"client": "VIVENCY", "responsible": "Dulcineia", "priority": "Todas as prioridades, com exceção CREDENCIAMENTO e META CREDENCIAMENTO"},
+            *[{
+                "client": client,
+                "responsible": "Niziane",
+                "priority": "Todas as PRIORIDADES, com exceção CREDENCIAMENTO, CRED. EDITAL e META CRED. EDITAL",
+            } for client in clients],
+            {"client": "TODOS OS CLIENTES", "responsible": "Felipe", "priority": "CREDENCIAMENTO"},
+            {"client": "TODOS OS CLIENTES", "responsible": "Niziane", "priority": "META CREDENCIAMENTO"},
+        ])
+        result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
+        owner_by_pair = {(row.client, row.priority): row.responsible for row in result.itertuples()}
+        self.assertEqual(owner_by_pair[("VIVENCY", "REAJUSTE")], "Dulcineia Pinheiro")
+        self.assertEqual(owner_by_pair[("VIVENCY", "META CREDENCIAMENTO")], "Niziane Lage")
+        self.assertNotEqual(owner_by_pair[("VIVENCY", "REAJUSTE")], "Niziane Lage")
+        for client in clients:
+            with self.subTest(client=client):
+                self.assertEqual(owner_by_pair[(client, "REAJUSTE")], "Niziane Lage")
+                self.assertEqual(owner_by_pair[(client, "CREDENCIAMENTO")], "Felipe Vasconcelos")
+                self.assertEqual(owner_by_pair[(client, "META CREDENCIAMENTO")], "Niziane Lage")
+                self.assertNotEqual(owner_by_pair[(client, "CRED. EDITAL")], "Niziane Lage")
+                self.assertNotEqual(owner_by_pair[(client, "META CRED. EDITAL")], "Niziane Lage")
+
     def test_uploaded_official_workbook_drives_normal_and_special_priority_mapping(self):
         from pathlib import Path
         from src.data_loader import read_responsibles
