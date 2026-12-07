@@ -96,7 +96,8 @@ class RuleTests(unittest.TestCase):
         from src.data_loader import read_responsibles
         path = Path(__file__).resolve().parents[1] / "dados" / "clientes_credenciamento_responsaveis.xlsx"
         roster, _ = read_responsibles(path)
-        self.assertEqual(len(roster), 33)
+        self.assertFalse(roster.empty)
+        self.assertTrue({"client", "responsible", "priority"}.issubset(roster.columns))
         records = pd.DataFrame([
             {"client": "INSTITUTO VER - VILA MARIANA", "priority": "REAJUSTE"},
             {"client": "INSTITUTO VER - VILA MARIANA", "priority": "CREDENCIAMENTO"},

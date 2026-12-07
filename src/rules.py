@@ -60,26 +60,25 @@ def norm_key(value: object) -> str:
 
 
 def _priority_keys(value: object) -> set[str]:
-    """Return deterministic keys for priority labels and documented aliases.
+    """Return exact normalized priority keys, with only documented aliases.
 
-    The roster may spell edital scopes in short and expanded forms, and may
-    list both scopes in one cell. Generic all-priority rules stay separate.
+    META CRED. CLIENTE and META CRED. PREFERENCIAL must never collapse into
+    META CREDENCIAMENTO. Only exact labels and the documented edital aliases
+    are canonicalized.
     """
     text = norm_text(value)
     if not text or "TODAS AS PRIORIDADES" in text:
         return set()
-    keys: set[str] = set()
-    # Check META first; its label also contains the word CRED.
-    if re.search(r"\bMETA\s+CRED(?:ENCIAMENTO)?\s+EDITAL\b", text):
-        keys.add("META CREDENCIAMENTO EDITAL")
-    elif re.search(r"\bMETA\s+CRED(?:ENCIAMENTO)?\b", text):
-        keys.add("META CREDENCIAMENTO")
-    non_meta = re.sub(r"\bMETA\s+CRED(?:ENCIAMENTO)?(?:\s+EDITAL)?\b", " ", text)
-    if re.search(r"\bCRED(?:ENCIAMENTO)?\s+EDITAL\b", non_meta):
-        keys.add("CREDENCIAMENTO EDITAL")
-    elif text in {"CRED", "CREDENCIAMENTO"}:
-        keys.add("CREDENCIAMENTO")
-    return keys or {text}
+    if text in {"META CREDENCIAMENTO", "META CRED"}:
+        return {"META CREDENCIAMENTO"}
+    if text in {"CREDENCIAMENTO", "CRED"}:
+        return {"CREDENCIAMENTO"}
+    if text in {"META CREDENCIAMENTO EDITAL", "META CRED EDITAL"}:
+        return {"META CREDENCIAMENTO EDITAL"}
+    if text in {"CREDENCIAMENTO EDITAL", "CRED EDITAL"}:
+        return {"CREDENCIAMENTO EDITAL"}
+    # All other labels remain independent exact normalized categories.
+    return {text}
 
 
 def is_inactive(status: object) -> bool:
@@ -161,7 +160,7 @@ def service_summary(records: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.DataFrame) -> pd.DataFrame:
-    """Associa responsáveis sem fuzzy matching: ambiguidades ficam para revisão."""
+    """Associate owners by deterministic client + exact priority precedence."""
     if records.empty:
         out = records.copy()
         out["responsible"] = []
@@ -175,7 +174,6 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
         out["client_match"] = "Cadastro não carregado"
         return out
 
-    # Resolver apelidos explicitamente cadastrados para um nome oficial.
     alias_lookup = {}
     if {"apelido_cliente", "cliente_cadastro"}.issubset(aliases.columns):
         for _, r in aliases.dropna(subset=["apelido_cliente", "cliente_cadastro"]).iterrows():
@@ -192,49 +190,89 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
     for _, r in client_rows.iterrows():
         mapping.setdefault(norm_key(r.client), []).append(r)
 
+    niziane_clients = {
+        norm_key("EMS"), norm_key("MULHER MODERNA"),
+        norm_key("CLÍNICA SPORT FISIO CENTER"),
+    }
+    niziane_priorities = {
+        norm_text("META CRED. CLIENTE"),
+        norm_text("META CRED. PREFERENCIAL"),
+        norm_text("NÃO SE APLICA"),
+        norm_text("REAJUSTE"),
+        norm_text("META REAJUSTE/EXTENSÃO"),
+        norm_text("META RECONTRATUALIZAÇÃO"),
+        norm_text("META REAJUSTE"),
+        norm_text("DESCREDENCIADO"),
+    }
+
     owners, match_states = [], []
     for _, rec in records.iterrows():
         client = str(rec.get("client", ""))
         alias_name = alias_lookup.get(norm_key(client))
         key = norm_key(alias_name or client)
-        target_names = key_to_official.get(key)
-        if not target_names:
+        if not key_to_official.get(key) or key == norm_key("TODOS OS CLIENTES"):
             owners.append("Responsável não identificado")
-            match_states.append("Nome sem correspondência única")
+            match_states.append("Nome sem correspondência única" if key else "Cliente não resolvido")
             continue
-        if key == norm_key("TODOS OS CLIENTES"):
-            owners.append("Responsável não identificado")
-            match_states.append("Cliente não resolvido")
-            continue
+
         rows = mapping.get(key, [])
         record_keys = _priority_keys(rec.get("priority", ""))
-        special_keys = {"CREDENCIAMENTO", "META CREDENCIAMENTO",
-                        "CREDENCIAMENTO EDITAL", "META CREDENCIAMENTO EDITAL"}
-        is_special = bool(record_keys & special_keys)
-        # Match explicit client+priority rows first. This recognizes short and
-        # expanded edital labels, including a cell that lists both scopes.
-        specific = [r for r in rows if record_keys & _priority_keys(r.priority)]
+        priority_key = next(iter(record_keys), "")
+        is_niziane_client = key in niziane_clients
+
+        # The eight explicitly scoped priorities belong to Niziane only for
+        # the three named clients; this rule is independent of broad roster rows.
+        if is_niziane_client and priority_key in niziane_priorities:
+            owners.append("Niziane Lage")
+            match_states.append("Prioridade específica por cliente")
+            continue
+
+        # Exact client + priority rows always outrank generic rows.
+        specific = [r for r in rows if record_keys and record_keys & _priority_keys(r.priority)]
         if specific:
             names = sorted({canonical_responsible_name(r.responsible) for r in specific
                             if str(r.responsible).strip()})
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
-            if len(names) == 1:
-                match_states.append("Prioridade especial do cadastro" if is_special else "Cadastro oficial")
-            else:
-                match_states.append("Prioridade especial sem regra única" if is_special else "Cadastro sem responsável único")
+            special_scope = priority_key in {"CREDENCIAMENTO", "META CREDENCIAMENTO",
+                                             "CREDENCIAMENTO EDITAL", "META CREDENCIAMENTO EDITAL"}
+            match_states.append(("Prioridade especial do cadastro" if special_scope else "Cadastro oficial")
+                                if len(names) == 1 else "Cadastro sem responsável único")
             continue
-        if is_special:
-            # Older rosters may define special scopes under TODOS OS CLIENTES.
-            special = [r for _, r in all_rows.iterrows() if record_keys & _priority_keys(r.priority)]
-            names = sorted({canonical_responsible_name(r.responsible) for r in special
+
+        # The global META CREDENCIAMENTO rule remains exclusive and exact.
+        if priority_key == "META CREDENCIAMENTO":
+            global_rows = [r for _, r in all_rows.iterrows()
+                           if _priority_keys(r.priority) == {"META CREDENCIAMENTO"}]
+            names = sorted({canonical_responsible_name(r.responsible) for r in global_rows
                             if str(r.responsible).strip()})
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
-            match_states.append("Prioridade especial do cadastro" if len(names) == 1 else "Prioridade especial sem regra única")
-        else:
-            names = sorted({canonical_responsible_name(r.responsible) for r in rows
-                            if "TODAS AS PRIORIDADES" in norm_text(r.priority) and str(r.responsible).strip()})
+            match_states.append("Prioridade especial do cadastro" if len(names) == 1
+                                else "Prioridade especial sem regra única")
+            continue
+
+        # Other global exact scopes (e.g. CREDENCIAMENTO / EDITAL) remain
+        # available, but cannot be inferred from partial priority text.
+        if priority_key in {"CREDENCIAMENTO", "CREDENCIAMENTO EDITAL",
+                            "META CREDENCIAMENTO EDITAL"}:
+            global_rows = [r for _, r in all_rows.iterrows()
+                           if record_keys & _priority_keys(r.priority)]
+            names = sorted({canonical_responsible_name(r.responsible) for r in global_rows
+                            if str(r.responsible).strip()})
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
-            match_states.append("Cadastro oficial" if len(names) == 1 else "Cadastro sem responsável único")
+            match_states.append("Prioridade especial do cadastro" if len(names) == 1
+                                else "Prioridade especial sem regra única")
+            continue
+
+        # Broad "all priorities" rules are not allowed to assign Niziane to
+        # unlisted priorities for the three exceptional clients.
+        broad = [r for r in rows
+                 if "TODAS AS PRIORIDADES" in norm_text(r.priority)
+                 and str(r.responsible).strip()
+                 and not (is_niziane_client and
+                          canonical_responsible_name(r.responsible) == "Niziane Lage")]
+        names = sorted({canonical_responsible_name(r.responsible) for r in broad})
+        owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
+        match_states.append("Cadastro oficial" if len(names) == 1 else "Cadastro sem responsável único")
     out = records.copy()
     out["responsible"] = owners
     out["client_match"] = match_states

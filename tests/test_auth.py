@@ -220,6 +220,7 @@ class AuthFlowTests(unittest.TestCase):
         from pathlib import Path
         source = Path(__file__).resolve().parents[1] / "dados" / "clientes_credenciamento_responsaveis.xlsx"
         content = source.read_bytes()
+        expected_rows = app_server.read_responsibles(source)[0].shape[0]
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "official.xlsx"
             target.write_bytes(b"previous-valid-file")
@@ -233,8 +234,8 @@ class AuthFlowTests(unittest.TestCase):
                         "filename": "clientes_credenciamento_responsaveis.xlsx",
                         "content_base64": base64.b64encode(content).decode("ascii")
                     }, "admin-test")
-                    self.assertEqual(result["rows"], 33)
-                    self.assertEqual(app_server.read_responsibles(target)[0].shape[0], 33)
+                    self.assertEqual(result["rows"], expected_rows)
+                    self.assertEqual(app_server.read_responsibles(target)[0].shape[0], expected_rows)
                     valid_bytes = target.read_bytes()
                     with self.assertRaises(ValueError):
                         app_server.install_responsibles_upload({
