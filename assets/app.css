@@ -13,7 +13,7 @@
 .visual-filter-state .outline-button{height:27px;flex:0 0 auto}
 .kpi-card.interactive-card{display:block;width:100%;min-width:0;text-align:left;color:inherit;font:inherit;cursor:pointer;transition:transform .18s,border-color .18s,background .18s,box-shadow .18s}
 .kpi-card.interactive-card:hover,.kpi-card.interactive-card:focus-visible{transform:translateY(-2px);border-color:#40bde87a;box-shadow:0 0 0 1px #40bde822,0 10px 24px #02091440}
-.kpi-card.interactive-card.is-selected{border-color:#eafaff;box-shadow:inset 0 0 0 1px #ffffffb3,0 0 0 3px #40bde83d,0 0 18px #40bde82b}.visual-filter-row.is-selected{border-color:#40bde8a8;background:linear-gradient(110deg,#40bde81c,#ff94180b);box-shadow:inset 0 0 0 1px #40bde837,0 0 18px #40bde812}
+.kpi-card.interactive-card.is-selected,.visual-filter-row.is-selected{border-color:#40bde8a8;background:linear-gradient(110deg,#40bde81c,#ff94180b);box-shadow:inset 0 0 0 1px #40bde837,0 0 18px #40bde812}
 .visual-filter-row{color:inherit;font:inherit;text-align:left;cursor:pointer}
 .bar-row.visual-filter-row{width:100%;border:0;background:transparent;padding:0 3px;border-radius:7px}
 .bar-row.visual-filter-row:hover{background:#40bde80a}
@@ -147,7 +147,7 @@
 .multi-option input[type="checkbox"]:focus-visible{outline:2px solid #8be5fa;outline-offset:2px}
 .multi-option:has(input:checked){background:linear-gradient(90deg,#40bde817,#40bde804);color:#effaff}
 .multi-filter-popover{border-color:#3b5d7d;background:linear-gradient(145deg,#10243c,#091a2e);backdrop-filter:blur(18px)}
-.multi-filter-actions{position:sticky;bottom:-9px;margin-left:-9px;margin-right:-9px;padding:10px 9px 2px;background:linear-gradient(180deg,#10243c,#0d2037 35%);border-top-color:#40bde826}
+.multi-filter-actions{position:sticky;bottom:-9px;margin-left:-9px;margin-right:-9px;padding:10px 9px 2px;background:linear-gradient(180deg,#10243c,#0d2037 35%);border-top-color:#40bde826}.multi-filter-select-all{position:sticky;top:-9px;z-index:1;margin:-9px -9px 7px;padding:9px 9px 7px;border-bottom:1px solid #40bde826;background:linear-gradient(180deg,#10243c,#10243c)}.multi-filter-select-all button{padding:2px 4px;border:0;background:transparent;color:#6fd2ec;font:inherit;font-size:10px;font-weight:600;cursor:pointer}.multi-filter-select-all button:hover,.multi-filter-select-all button:focus-visible{color:#d7f7ff;text-decoration:underline;outline:none}.multi-filter-select-all button:disabled{color:#71849a;cursor:not-allowed;text-decoration:none}
 .timeline-filter{position:relative;isolation:isolate;overflow:hidden;padding:15px 16px;border-color:#40bde843;background:radial-gradient(ellipse at 12% 0%,#40bde81a,transparent 47%),radial-gradient(ellipse at 94% 100%,#ff941810,transparent 37%),linear-gradient(135deg,#10243b,#0a192c 68%,#10243b);box-shadow:inset 0 1px #ffffff0b,0 12px 30px #02081326}
 .timeline-filter::after{position:absolute;content:"";inset:0;z-index:-1;pointer-events:none;background:linear-gradient(120deg,transparent 20%,#ffffff03 50%,transparent 80%)}
 .timeline-heading b{color:#def5ff;font-size:11px;letter-spacing:.5px}.timeline-heading small{color:#85a3c2;font-size:9px}
@@ -303,25 +303,3 @@
 /* Resumo Executivo: os dois quadros de metas ocupam toda a largura disponível. */
 #view-resumo #goalBreakdowns{display:block;width:100%;max-width:none;grid-column:1/-1}
 #view-resumo #goalBreakdowns .goal-breakdown-grid{width:100%;max-width:none}
-
-/* Navegação entre abas e destaque do filtro ativo sem ocultar a cor do indicador. */
-.view-history-controls{display:flex;align-items:center;gap:5px}
-.view-history-button{width:30px;height:30px;font-size:18px;line-height:1}
-.view-history-button:disabled{opacity:.34;cursor:not-allowed;background:transparent}
-.view-history-button:disabled:hover{border-color:var(--line);color:#a8bbd0;background:#ffffff06}
-.kpi-card.interactive-card.is-selected{filter:brightness(1.06)}
-@media(max-width:760px){.top-left{gap:8px}.view-history-controls{gap:3px}.view-history-button{width:28px;height:28px}}
-
-
-/* Paleta por conjunto: processos ativos laranja, metas pendentes azul-claro e inativos vermelho. */
-.kpi-card[data-tone="orange"]{border-color:#ff9b4566;background:linear-gradient(145deg,#392719,#171a2e)}
-.kpi-card[data-tone="orange"] .kpi-value,.kpi-card[data-tone="orange"] .kpi-icon{color:#ffad5a}
-.kpi-card[data-tone="orange"] .kpi-icon{background:#ff941824;border:1px solid #ffad3545}
-.kpi-card[data-tone="sky"]{border-color:#a9ddff77;background:linear-gradient(145deg,#173149,#101d31)}
-.kpi-card[data-tone="sky"] .kpi-value,.kpi-card[data-tone="sky"] .kpi-icon{color:#a9ddff}
-.kpi-card[data-tone="sky"] .kpi-icon{background:#8bcfff20;border:1px solid #a9ddff45}
-.kpi-card.interactive-card.is-selected[data-tone="orange"]{border-color:#ffc16e;box-shadow:inset 0 0 0 1px #ffbf6633,0 0 0 2px #ff941844,0 0 18px #ff94181c;background:linear-gradient(145deg,#392719,#171a2e);filter:brightness(1.07)}
-.kpi-card.interactive-card.is-selected[data-tone="sky"]{border-color:#c9edff;box-shadow:inset 0 0 0 1px #bce8ff35,0 0 0 2px #8bcfff55,0 0 18px #8bcfff22;background:linear-gradient(145deg,#173149,#101d31);filter:brightness(1.07)}
-.kpi-card.interactive-card.is-selected[data-tone="red"]{border-color:#ff9aa4;box-shadow:inset 0 0 0 1px #ff899533,0 0 0 2px #ff536d55,0 0 18px #ff536d22;background:linear-gradient(145deg,#301b2a,#171a2e);filter:brightness(1.07)}
-.goal-summary-card.goal-pending{border-color:#a9ddff66;background:linear-gradient(120deg,#173149,#0d1d33)}
-.goal-summary-card.goal-pending>b{color:#a9ddff}

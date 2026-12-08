@@ -77,28 +77,30 @@ class RuleTests(unittest.TestCase):
             "Larissa Adriene", "Felipe Vasconcelos", "Niziane Lage"
         ])
 
-    def test_edital_priorities_always_belong_to_edvania_before_client_lookup(self):
-        records = pd.DataFrame([
-            {"client": "Cliente não cadastrado A", "priority": "META CRED. EDITAL"},
-            {"client": "Cliente não cadastrado B", "priority": "META CREDENCIAMENTO EDITAL"},
-            {"client": "Cliente não cadastrado C", "priority": "CRED. EDITAL"},
-            {"client": "Cliente não cadastrado D", "priority": "CREDENCIAMENTO EDITAL"},
-        ])
-        # Even with no roster, both edital scopes have the globally defined owner.
-        result = add_responsible(records, pd.DataFrame(), pd.DataFrame())
-        self.assertEqual(result.responsible.tolist(), ["Edvania Gomes"] * 4)
-
-    def test_non_edital_priority_uses_uploaded_official_client_roster(self):
+    def test_niziane_scope_and_distinct_meta_cred_priorities(self):
         from pathlib import Path
         from src.data_loader import read_responsibles
         path = Path(__file__).resolve().parents[1] / "dados" / "clientes_credenciamento_responsaveis.xlsx"
         roster, _ = read_responsibles(path)
+        priorities = [
+            "META CRED. CLIENTE", "META CRED. PREFERENCIAL", "NÃO SE APLICA", "REAJUSTE",
+            "META REAJUSTE/EXTENSÃO", "META RECONTRATUALIZAÇÃO", "META REAJUSTE", "DESCREDENCIADO",
+        ]
+        niziane_clients = ["EMS", "MULHER MODERNA", "CLÍNICA SPORT FISIO CENTER"]
         records = pd.DataFrame([
-            {"client": "INSTITUTO VER - VILA MARIANA", "priority": "REAJUSTE"},
-            {"client": "INSTITUTO VER - VILA MARIANA", "priority": "META CRED. EDITAL"},
+            {"client": client, "priority": priority}
+            for client in niziane_clients for priority in priorities
+        ] + [
+            {"client": "VIVENCY", "priority": "META CRED. CLIENTE"},
+            {"client": "VIVENCY", "priority": "META CRED. PREFERENCIAL"},
+            {"client": "INSTITUTO VER - VILA MARIANA", "priority": "META CRED. CLIENTE"},
+            {"client": "INSTITUTO VER - VILA MARIANA", "priority": "META CREDENCIAMENTO"},
         ])
-        result = add_responsible(records, roster, pd.DataFrame())
-        self.assertEqual(result.responsible.tolist(), ["Larissa Adriene", "Edvania Gomes"])
+        result = add_responsible(records, roster, pd.DataFrame(columns=["apelido_cliente", "cliente_cadastro"]))
+        self.assertEqual(result.responsible.tolist(), [
+            *(["Niziane Lage"] * 24), "Dulcineia Pinheiro", "Dulcineia Pinheiro",
+            "Larissa Adriene", "Niziane Lage",
+        ])
 
     def test_official_responsible_names_expand_unambiguous_short_names(self):
         expected = {

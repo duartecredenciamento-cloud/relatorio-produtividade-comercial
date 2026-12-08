@@ -15,8 +15,6 @@ SERVICES = {
 INACTIVE = {"NAO SE APLICA", "CLIENTE SEM INTERESSE", "AGUARDANDO EDITAIS"}
 COMPLETED = {"CONCLUIDO", "JA CREDENCIADO", "REALIZADO", "FINALIZADO", "IMPLANTADO"}
 CARD_TERMS = ("CARTAO DE DESCONTO", "PARCERIA")
-# These two edital priorities are assigned centrally, irrespective of client.
-EDITAL_RESPONSIBLE_PRIORITIES = {"CREDENCIAMENTO EDITAL", "META CREDENCIAMENTO EDITAL"}
 
 # Nomes oficiais informados pela gestão. Oito correspondem sem ambiguidade
 # aos primeiros nomes do cadastro atual; Erick e Maria só são reconhecidos
@@ -74,14 +72,30 @@ def _priority_keys(value: object) -> set[str]:
     # Check META first; its label also contains the word CRED.
     if re.search(r"\bMETA\s+CRED(?:ENCIAMENTO)?\s+EDITAL\b", text):
         keys.add("META CREDENCIAMENTO EDITAL")
-    elif re.search(r"\bMETA\s+CRED(?:ENCIAMENTO)?\b", text):
+    elif text in {"META CRED", "META CREDENCIAMENTO"}:
         keys.add("META CREDENCIAMENTO")
-    non_meta = re.sub(r"\bMETA\s+CRED(?:ENCIAMENTO)?(?:\s+EDITAL)?\b", " ", text)
+    non_meta = re.sub(r"\bMETA\s+CRED(?:ENCIAMENTO)?\s+EDITAL\b", " ", text)
     if re.search(r"\bCRED(?:ENCIAMENTO)?\s+EDITAL\b", non_meta):
         keys.add("CREDENCIAMENTO EDITAL")
     elif text in {"CRED", "CREDENCIAMENTO"}:
         keys.add("CREDENCIAMENTO")
     return keys or {text}
+
+
+NIZIANE_CLIENT_SCOPE = {"EMS", "MULHER MODERNA", "CLINICA SPORT FISIO CENTER"}
+NIZIANE_PRIORITY_SCOPE = {
+    "META CRED CLIENTE", "META CRED PREFERENCIAL", "NAO SE APLICA", "REAJUSTE",
+    "META REAJUSTE EXTENSAO", "META RECONTRATUALIZACAO", "META REAJUSTE", "DESCREDENCIADO",
+}
+
+
+def _filter_niziane_scope(names: set[str], client: object, priority: object) -> set[str]:
+    """Keep Niziane's ordinary client scope limited to the specified eight priorities."""
+    if norm_key(client) not in {norm_key(name) for name in NIZIANE_CLIENT_SCOPE}:
+        return names
+    if norm_text(priority) in NIZIANE_PRIORITY_SCOPE:
+        return names
+    return {name for name in names if norm_key(name) != norm_key("Niziane Lage")}
 
 
 def is_inactive(status: object) -> bool:
@@ -173,9 +187,8 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
     aliases = aliases.copy() if aliases is not None else pd.DataFrame()
     if roster.empty:
         out = records.copy()
-        edital = out["priority"].map(lambda value: bool(_priority_keys(value) & EDITAL_RESPONSIBLE_PRIORITIES))
-        out["responsible"] = ["Edvania Gomes" if is_edital else "Responsável não identificado" for is_edital in edital]
-        out["client_match"] = ["Prioridade especial do cadastro" if is_edital else "Cadastro não carregado" for is_edital in edital]
+        out["responsible"] = "Responsável não identificado"
+        out["client_match"] = "Cadastro não carregado"
         return out
 
     # Resolver apelidos explicitamente cadastrados para um nome oficial.
@@ -197,13 +210,6 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
 
     owners, match_states = [], []
     for _, rec in records.iterrows():
-        record_keys = _priority_keys(rec.get("priority", ""))
-        # Apply the global edital ownership rule before attempting to resolve
-        # the client: every record in either scope belongs to Edvania Gomes.
-        if record_keys & EDITAL_RESPONSIBLE_PRIORITIES:
-            owners.append("Edvania Gomes")
-            match_states.append("Prioridade especial do cadastro")
-            continue
         client = str(rec.get("client", ""))
         alias_name = alias_lookup.get(norm_key(client))
         key = norm_key(alias_name or client)
@@ -217,6 +223,7 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
             match_states.append("Cliente não resolvido")
             continue
         rows = mapping.get(key, [])
+        record_keys = _priority_keys(rec.get("priority", ""))
         special_keys = {"CREDENCIAMENTO", "META CREDENCIAMENTO",
                         "CREDENCIAMENTO EDITAL", "META CREDENCIAMENTO EDITAL"}
         is_special = bool(record_keys & special_keys)
@@ -224,8 +231,9 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
         # expanded edital labels, including a cell that lists both scopes.
         specific = [r for r in rows if record_keys & _priority_keys(r.priority)]
         if specific:
-            names = sorted({canonical_responsible_name(r.responsible) for r in specific
-                            if str(r.responsible).strip()})
+            names = {canonical_responsible_name(r.responsible) for r in specific
+                     if str(r.responsible).strip()}
+            names = sorted(_filter_niziane_scope(names, client, rec.get("priority", "")))
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
             if len(names) == 1:
                 match_states.append("Prioridade especial do cadastro" if is_special else "Cadastro oficial")
@@ -240,8 +248,9 @@ def add_responsible(records: pd.DataFrame, roster: pd.DataFrame, aliases: pd.Dat
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
             match_states.append("Prioridade especial do cadastro" if len(names) == 1 else "Prioridade especial sem regra única")
         else:
-            names = sorted({canonical_responsible_name(r.responsible) for r in rows
-                            if "TODAS AS PRIORIDADES" in norm_text(r.priority) and str(r.responsible).strip()})
+            names = {canonical_responsible_name(r.responsible) for r in rows
+                     if "TODAS AS PRIORIDADES" in norm_text(r.priority) and str(r.responsible).strip()}
+            names = sorted(_filter_niziane_scope(names, client, rec.get("priority", "")))
             owners.append(names[0] if len(names) == 1 else "Responsável não identificado")
             match_states.append("Cadastro oficial" if len(names) == 1 else "Cadastro sem responsável único")
     out = records.copy()
