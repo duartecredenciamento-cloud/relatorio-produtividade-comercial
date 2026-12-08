@@ -303,3 +303,14 @@
 /* Resumo Executivo: os dois quadros de metas ocupam toda a largura disponível. */
 #view-resumo #goalBreakdowns{display:block;width:100%;max-width:none;grid-column:1/-1}
 #view-resumo #goalBreakdowns .goal-breakdown-grid{width:100%;max-width:none}
+
+
+/* Cores fixas dos três conjuntos de indicadores; preservar também no estado filtrado. */
+.kpi-card[data-tone="orange"]{border-color:#ffad4370;background:linear-gradient(145deg,#302516,#171a2e)}
+.kpi-card[data-tone="orange"] .kpi-value,.kpi-card[data-tone="orange"] .kpi-icon{color:#ffc268}
+.kpi-icon.baby{color:#b9e6ff;background:#b9e6ff1c}
+.kpi-card[data-tone="baby"]{border-color:#b9e6ff70;background:linear-gradient(145deg,#183147,#111d31)}
+.kpi-card[data-tone="baby"] .kpi-value,.kpi-card[data-tone="baby"] .kpi-icon{color:#b9e6ff}
+.kpi-card.interactive-card[data-tone="orange"]:is(:hover,:focus-visible,.is-selected){border-color:#ffad43;background:linear-gradient(110deg,#ff941830,#ff941812);box-shadow:inset 0 0 0 1px #ffad4355,0 0 18px #ff94182c}
+.kpi-card.interactive-card[data-tone="baby"]:is(:hover,:focus-visible,.is-selected){border-color:#b9e6ff;background:linear-gradient(110deg,#b9e6ff2a,#b9e6ff10);box-shadow:inset 0 0 0 1px #b9e6ff55,0 0 18px #b9e6ff26}
+.kpi-card.interactive-card[data-tone="red"]:is(:hover,:focus-visible,.is-selected){border-color:#ff6076;background:linear-gradient(110deg,#ff536d2e,#ff536d12);box-shadow:inset 0 0 0 1px #ff607655,0 0 18px #ff536d26}
