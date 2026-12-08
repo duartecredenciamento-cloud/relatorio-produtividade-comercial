@@ -13,7 +13,7 @@
 .visual-filter-state .outline-button{height:27px;flex:0 0 auto}
 .kpi-card.interactive-card{display:block;width:100%;min-width:0;text-align:left;color:inherit;font:inherit;cursor:pointer;transition:transform .18s,border-color .18s,background .18s,box-shadow .18s}
 .kpi-card.interactive-card:hover,.kpi-card.interactive-card:focus-visible{transform:translateY(-2px);border-color:#40bde87a;box-shadow:0 0 0 1px #40bde822,0 10px 24px #02091440}
-.kpi-card.interactive-card.is-selected,.visual-filter-row.is-selected{border-color:#40bde8a8;background:linear-gradient(110deg,#40bde81c,#ff94180b);box-shadow:inset 0 0 0 1px #40bde837,0 0 18px #40bde812}
+.kpi-card.interactive-card.is-selected{border-color:#eafaff;box-shadow:inset 0 0 0 1px #ffffffb3,0 0 0 3px #40bde83d,0 0 18px #40bde82b}.visual-filter-row.is-selected{border-color:#40bde8a8;background:linear-gradient(110deg,#40bde81c,#ff94180b);box-shadow:inset 0 0 0 1px #40bde837,0 0 18px #40bde812}
 .visual-filter-row{color:inherit;font:inherit;text-align:left;cursor:pointer}
 .bar-row.visual-filter-row{width:100%;border:0;background:transparent;padding:0 3px;border-radius:7px}
 .bar-row.visual-filter-row:hover{background:#40bde80a}
@@ -304,25 +304,10 @@
 #view-resumo #goalBreakdowns{display:block;width:100%;max-width:none;grid-column:1/-1}
 #view-resumo #goalBreakdowns .goal-breakdown-grid{width:100%;max-width:none}
 
-
-/* Conjuntos de indicadores: processos em laranja, metas em azul-claro e inativos em vermelho. */
-.kpi-card[data-kpi-group="process"]{border-color:#f2a13b;background:linear-gradient(135deg,#ffc36f,#ff9c2b);color:#35240f;box-shadow:inset 0 1px #fff8,0 8px 22px #c7741c24}
-.kpi-card[data-kpi-group="process"] .kpi-top{color:#4d3417}
-.kpi-card[data-kpi-group="process"] .kpi-value{color:#2e200d}
-.kpi-card[data-kpi-group="process"] .kpi-foot{color:#5c411f}
-.kpi-card[data-kpi-group="process"] .kpi-icon{color:#744612;background:#fff4df}
-.kpi-card[data-kpi-group="process"].interactive-card:hover,.kpi-card[data-kpi-group="process"].interactive-card:focus-visible,.kpi-card[data-kpi-group="process"].interactive-card.is-selected{border-color:#fff1d1;box-shadow:inset 0 0 0 1px #fff8,0 10px 25px #8c4e172e}
-.kpi-card[data-kpi-group="goal"]{border-color:#82c9ed;background:linear-gradient(135deg,#d9f3ff,#b2e2fa);color:#16364b;box-shadow:inset 0 1px #fff9,0 8px 22px #3189b41a}
-.kpi-card[data-kpi-group="goal"] .kpi-top{color:#28536b}
-.kpi-card[data-kpi-group="goal"] .kpi-value{color:#103852}
-.kpi-card[data-kpi-group="goal"] .kpi-foot{color:#315d75}
-.kpi-card[data-kpi-group="goal"] .kpi-icon{color:#0f6287;background:#f0fbff}
-.kpi-card[data-kpi-group="goal"].interactive-card:hover,.kpi-card[data-kpi-group="goal"].interactive-card:focus-visible,.kpi-card[data-kpi-group="goal"].interactive-card.is-selected{border-color:#f2fcff;box-shadow:inset 0 0 0 1px #fff9,0 10px 25px #12698c25}
-.kpi-card[data-kpi-group="inactive"]{border-color:#ff6c7c77;background:linear-gradient(145deg,#301b2a,#171a2e)}
-.multi-filter-selection{display:flex;align-items:center;justify-content:flex-start;padding:0 0 7px;margin:0 0 7px;border-bottom:1px solid #ffffff12}
-.multi-filter-select-all{min-height:28px;padding:0 9px;border:1px solid #40bde842;border-radius:7px;background:#40bde812;color:#bdefff;font-size:9px;font-weight:650;cursor:pointer}
-.multi-filter-select-all:hover{border-color:#40bde8a8;background:#40bde822;color:#effcff}
-.multi-filter-select-all:focus-visible{outline:2px solid #83e1f5;outline-offset:2px}
-.multi-filter-select-all:disabled{opacity:.45;cursor:not-allowed}
-.multi-filter-list{max-height:245px}
-.timeline-select-all-wrap{display:flex;justify-content:flex-end;padding:1px 2px 0}
+/* Navegação entre abas e destaque do filtro ativo sem ocultar a cor do indicador. */
+.view-history-controls{display:flex;align-items:center;gap:5px}
+.view-history-button{width:30px;height:30px;font-size:18px;line-height:1}
+.view-history-button:disabled{opacity:.34;cursor:not-allowed;background:transparent}
+.view-history-button:disabled:hover{border-color:var(--line);color:#a8bbd0;background:#ffffff06}
+.kpi-card.interactive-card.is-selected{filter:brightness(1.06)}
+@media(max-width:760px){.top-left{gap:8px}.view-history-controls{gap:3px}.view-history-button{width:28px;height:28px}}
