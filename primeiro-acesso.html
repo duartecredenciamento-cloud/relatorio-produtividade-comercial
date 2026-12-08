@@ -2,36 +2,44 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#193b68">
+  <meta name="description" content="Primeiro acesso ao painel Duarte">
   <title>Primeiro acesso · Duarte</title>
+  <link rel="preload" as="image" href="/assets/brand-logo.png">
   <link rel="stylesheet" href="/assets/login.css">
   <script src="/assets/first-access.js" defer></script>
 </head>
 <body>
   <main class="login-layout">
-    <section class="brand-panel" aria-label="Duarte">
-      <div class="brand-grid"></div><div class="brand-glow brand-glow-one"></div><div class="brand-glow brand-glow-two"></div>
-      <a class="brand-lockup" href="/login.html"><img src="/assets/brand-logo.png" alt=""><span class="brand-product">DUARTE · PRODUTIVIDADE COMERCIAL</span></a>
-      <div class="brand-message"><span class="overline"><i></i> PRIMEIRO ACESSO</span><h1>Proteja seu<br><em>acesso.</em></h1><p>Antes de continuar, escolha uma senha pessoal. Sua conta mostrará apenas os clientes e as prioridades atribuídos a você.</p></div>
-      <div class="brand-footer"><span>DUARTE</span><span>ACESSO INDIVIDUAL</span><b>●</b></div>
+    <section class="brand-panel" aria-label="Duarte Produtividade Comercial">
+      <div class="brand-glow brand-glow-one"></div><div class="brand-glow brand-glow-two"></div><div class="brand-grid" aria-hidden="true"></div>
+      <a class="brand-lockup" href="/login.html"><img src="/assets/brand-logo.png" alt="Duarte"><span class="brand-product">PRODUTIVIDADE COMERCIAL</span></a>
+      <div class="brand-message"><span class="overline"><i></i> PRIMEIRO ACESSO</span><h1>Crie sua<br><em>senha pessoal.</em></h1><p>Use o usuário e a senha temporária fornecidos pelo administrador. A senha temporária será substituída antes de abrir o painel.</p></div>
+      <div class="brand-footer"><span>DUARTE · PRODUTIVIDADE COMERCIAL</span><span>ACESSO RESTRITO</span></div>
     </section>
-    <section class="form-panel"><div class="form-wrap">
-      <div class="form-eyebrow"><span class="shield" aria-hidden="true">▣</span> ALTERAÇÃO OBRIGATÓRIA</div>
-      <h2>Crie sua senha<span>.</span></h2>
-      <p class="form-intro">A senha temporária não poderá ser usada depois desta etapa. Use no mínimo 12 caracteres e não compartilhe sua nova senha.</p>
-      <form id="firstAccessForm">
-        <label for="currentPassword">Senha temporária</label>
-        <div class="input-wrap"><input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" required maxlength="1024"></div>
-        <div class="password-label"><label for="newPassword">Nova senha</label><span>Mínimo de 12 caracteres</span></div>
-        <div class="input-wrap"><input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required></div>
-        <div class="password-label"><label for="confirmPassword">Confirme a nova senha</label></div>
-        <div class="input-wrap"><input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required></div>
-        <button class="submit-button" id="changePasswordButton" type="submit"><span>Salvar e entrar</span><span class="button-arrow">→</span><i class="button-spinner"></i></button>
-      </form>
-      <div class="error-message" id="firstAccessStatus" role="status" aria-live="polite" hidden></div>
-      <p class="access-note"><span class="note-dot"></span>Acesso protegido por sessão privada</p>
-    </div></section>
+    <section class="form-panel" aria-labelledby="firstAccessTitle">
+      <div class="form-wrap">
+        <div class="mobile-brand"><img src="/assets/brand-logo.png" alt="Duarte"><span>PRODUTIVIDADE COMERCIAL</span></div>
+        <div class="form-eyebrow"><span class="shield" aria-hidden="true">✓</span> CONFIGURAÇÃO SEGURA</div>
+        <h2 id="firstAccessTitle">Defina sua senha<span>.</span></h2>
+        <p class="form-intro">A troca é obrigatória no primeiro acesso. Depois, entre normalmente com sua nova senha.</p>
+        <form id="firstAccessForm" novalidate>
+          <label for="firstUsername">Usuário</label>
+          <div class="input-wrap"><input id="firstUsername" name="username" type="text" autocomplete="username" required placeholder="Seu usuário"></div>
+          <label for="temporaryPassword">Senha temporária</label>
+          <div class="input-wrap"><input id="temporaryPassword" name="temporaryPassword" type="password" autocomplete="current-password" required placeholder="Senha fornecida pelo administrador"></div>
+          <div class="password-label"><label for="newPassword">Nova senha pessoal</label><span>Mínimo de 12 caracteres</span></div>
+          <div class="input-wrap"><input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required placeholder="Crie uma senha pessoal"></div>
+          <label for="confirmPassword">Confirme a nova senha</label>
+          <div class="input-wrap"><input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required placeholder="Digite novamente a nova senha"></div>
+          <div class="error-message" id="firstAccessError" role="alert" aria-live="polite" hidden></div>
+          <button class="submit-button" id="firstAccessSubmit" type="submit"><span class="button-label">Salvar senha e entrar</span><span class="button-arrow" aria-hidden="true">→</span><span class="button-spinner" aria-hidden="true"></span></button>
+        </form>
+        <a class="auth-switch" href="/login.html">Voltar ao login</a>
+        <div class="form-footer"><span>DUARTE</span><span>PRODUTIVIDADE COMERCIAL</span><span>·</span><span>ACESSO PRIVADO</span></div>
+      </div>
+    </section>
   </main>
 </body>
 </html>

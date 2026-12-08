@@ -1,0 +1,17 @@
+ATUALIZAÇÃO DO PAINEL DUARTE
+
+1. Extraia este pacote na raiz do projeto, preservando as pastas e substituindo somente os arquivos que vieram nele. Não substitua outros arquivos do projeto.
+
+2. Publique a aplicação atualizada no ambiente. Esta atualização não foi publicada no Railway.
+
+3. Entre como administrador. Em Painel Admin, use “Criar acessos dos responsáveis”. Se o serviço usa uma planilha privada configurada no Railway, atualize primeiro o cadastro oficial nessa tela com a planilha incluída neste pacote; assim as contas serão criadas com base na versão vigente.
+
+4. Digite e confirme a senha temporária definida pela administração. O pacote não contém a senha. O sistema grava somente o hash; contas que já existirem não têm senha ou acesso alterados. A lista de usuários gerados aparece na tela do Admin.
+
+5. Cada operador entra em /login.html com o usuário listado e a senha temporária. No primeiro acesso, o login encaminha para /primeiro-acesso.html, onde a pessoa cria a própria senha antes de entrar no painel.
+
+O acesso operacional é filtrado no servidor pela responsabilidade oficial da planilha; operadores sem mapeamento recebem zero registros, e as opções dos filtros também ficam limitadas ao seu escopo. A conta Admin continua vendo o conjunto geral.
+
+O pacote mantém o recurso “Marcar todos/Desmarcar todos” nos filtros e aplica as cores por conjunto aos cinco indicadores do resumo e às abas Credenciamento, Reajuste, Extensão e Aproximação: processos laranja, metas pendentes azul-claro e inativos vermelhos. Selecionar um indicador não troca sua cor.
+
+O cadastro incluído é a planilha oficial enviada mais recentemente. Os arquivos em tests/ foram alinhados à versão dela.

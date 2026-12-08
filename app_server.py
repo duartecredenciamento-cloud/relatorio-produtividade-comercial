@@ -28,10 +28,10 @@ import pandas as pd
 
 from src.data_loader import (de_duplicate, list_matrix_files, read_aliases, read_manual_csv,
                              read_matrix, read_responsibles, stable_fingerprint)
-from src.rules import (SERVICES, add_responsible, calculate_pending, canonical_responsible_name, classify_indicator_records,
-                       norm_key, supervision_key,
+from src.rules import (SERVICES, add_responsible, calculate_pending, classify_indicator_records,
+                       supervision_key,
                        is_active, is_inactive, is_completed, is_card_or_partnership, make_quality,
-                       norm_text, pending_records, service_summary)
+                       canonical_responsible_name, norm_key, norm_text, pending_records, service_summary)
 
 BASE = Path(__file__).resolve().parent
 DATA = BASE / "dados"
@@ -120,6 +120,65 @@ def _new_password_record(password: str) -> dict:
     return {"salt": salt.hex(), "hash": digest.hex(), "iterations": _PASSWORD_ITERATIONS}
 
 
+def _password_record_matches(stored: dict, password: str) -> bool:
+    try:
+        salt = bytes.fromhex(stored["salt"])
+        expected = bytes.fromhex(stored["hash"])
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, int(stored["iterations"]))
+        return hmac.compare_digest(actual, expected)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def complete_first_access(body: dict, ip: str, secure: bool):
+    username = str(body.get("username", "")).strip()[:256]
+    temporary_password = str(body.get("temporaryPassword", ""))[:1024]
+    password = str(body.get("newPassword", ""))
+    confirmation = str(body.get("confirmPassword", ""))
+    now = time.time()
+    if _rate_limited_login(ip, now):
+        raise ValueError("Muitas tentativas. Aguarde 15 minutos e tente novamente.")
+    if len(password) < 12 or len(password) > 1024:
+        raise ValueError("A nova senha precisa ter pelo menos 12 caracteres.")
+    if not hmac.compare_digest(password, confirmation):
+        raise ValueError("A confirmação da nova senha não confere.")
+    if temporary_password and hmac.compare_digest(temporary_password, password):
+        raise ValueError("A nova senha precisa ser diferente da senha temporária.")
+    with _accounts_lock:
+        accounts = _load_accounts_for_admin()
+        actual = next((key for key in accounts if key.casefold() == username.casefold()), None)
+        account = accounts.get(actual, {}) if actual else {}
+        if (not actual or account.get("disabled", False) or
+                not account.get("must_change_password", False) or
+                not _password_record_matches(account, temporary_password)):
+            _failed_login_attempt(ip, now)
+            _login_event(username, False, "primeiro acesso inválido", ip)
+            raise ValueError("Usuário ou senha temporária incorretos, ou primeiro acesso já concluído.")
+        account.update(_new_password_record(password))
+        account["must_change_password"] = False
+        account["password_changed_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        _save_accounts_for_admin(accounts)
+    with _login_attempts_lock:
+        _login_attempts.pop(ip, None)
+    _login_event(actual, True, "primeiro acesso; senha alterada", ip)
+    token = secrets.token_urlsafe(32)
+    with _sessions_lock:
+        _sessions[token] = {"expires": now + _SESSION_TTL, "username": actual}
+    secure_attr = "; Secure" if secure else ""
+    cookie = f"{_SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={_SESSION_TTL}{secure_attr}"
+    return {"ok": True, "redirect": "/painelgeral.html"}, cookie
+
+
+def _rate_limited_login(ip: str, now: float) -> bool:
+    with _login_attempts_lock:
+        attempts = [stamp for stamp in _login_attempts.get(ip, []) if now - stamp < 900]
+        _login_attempts[ip] = attempts
+        return len(attempts) >= 10
+
+
+def _failed_login_attempt(ip: str, now: float):
+    with _login_attempts_lock:
+        _login_attempts.setdefault(ip, []).append(now)
 
 
 def sync_drive_matrices(force=False):
@@ -386,11 +445,13 @@ def admin_users_payload(handler):
     env_admin = os.environ.get("DASHBOARD_USER", "")
     rows = []
     if env_admin:
-        rows.append({"username": env_admin, "role": "Admin", "status": "Ativa", "source": "Railway"})
+        rows.append({"username": env_admin, "role": "Admin", "status": "Ativa", "source": "Railway",
+                     "operatorName": "", "mustChangePassword": False})
     for username, account in accounts.items():
         rows.append({"username": username, "role": account.get("role", "Visualizador"),
                      "status": "Bloqueada" if account.get("disabled", False) else "Ativa",
-                     "source": "Cadastro"})
+                     "source": "Cadastro", "operatorName": str(account.get("operator_name", "")),
+                     "mustChangePassword": bool(account.get("must_change_password", False))})
     return {"users": rows, "loginLogs": _read_json_lines(_LOGIN_LOG, 100),
             "adminLogs": _read_json_lines(_ADMIN_LOG, 100)}
 
@@ -444,60 +505,6 @@ def _read_json_lines(path, limit=100):
     return list(reversed(out))
 
 
-def _username_for_responsible(value: str) -> str:
-    key = norm_key(value).lower()
-    if not re.fullmatch(r"[a-z0-9]{3,32}", key):
-        raise ValueError("Um nome de responsável não pode ser convertido em usuário válido.")
-    return key
-
-
-def admin_provision_operators(body, actor):
-    """Create missing, responsible-scoped viewer accounts from the official roster."""
-    temporary_password = str(body.get("temporaryPassword", ""))
-    if len(temporary_password) < 12 or len(temporary_password) > 1024:
-        raise ValueError("A senha temporária precisa ter pelo menos 12 caracteres.")
-    roster_path = resolve(load_config()["responsibles_file"])
-    roster, _ = read_responsibles(roster_path)
-    names = {}
-    for raw in roster.responsible.astype(str):
-        official = canonical_responsible_name(raw.strip())
-        if official:
-            names.setdefault(norm_key(official), official)
-    if not names:
-        raise ValueError("A planilha oficial não contém responsáveis para cadastrar.")
-
-    created, existing, conflicts = [], [], []
-    env_admin = os.environ.get("DASHBOARD_USER", "")
-    with _accounts_lock:
-        accounts = _load_accounts_for_admin()
-        for key in sorted(names):
-            responsible = names[key]
-            username = _username_for_responsible(responsible)
-            if username.casefold() == env_admin.casefold():
-                conflicts.append({"username": username, "responsible": responsible})
-                continue
-            actual = next((name for name in accounts if name.casefold() == username.casefold()), None)
-            if actual:
-                account = accounts[actual]
-                bound = str(account.get("responsible", ""))
-                if bound and norm_key(bound) == norm_key(responsible):
-                    existing.append({"username": actual, "responsible": responsible})
-                else:
-                    conflicts.append({"username": actual, "responsible": responsible})
-                continue
-            accounts[username] = {
-                **_new_password_record(temporary_password),
-                "role": "Visualizador", "disabled": False,
-                "responsible": responsible, "must_change_password": True,
-                "created_at": datetime.now().astimezone().isoformat(timespec="seconds")
-            }
-            created.append({"username": username, "responsible": responsible})
-        _save_accounts_for_admin(accounts)
-    _audit("OPERADORES CADASTRADOS", actor, "planilha oficial",
-           f"criados={len(created)}; existentes={len(existing)}; conflitos={len(conflicts)}")
-    return {"ok": True, "created": created, "existing": existing, "conflicts": conflicts}
-
-
 def admin_create_user(body, actor):
     username = str(body.get("username", "")).strip()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,31}", username):
@@ -510,6 +517,7 @@ def admin_create_user(body, actor):
             raise ValueError("Já existe uma conta com esse usuário.")
         accounts[username] = {**_new_password_record(secrets.token_urlsafe(32)),
                               "role": "Visualizador", "disabled": False,
+                              "must_change_password": True,
                               "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
         _save_accounts_for_admin(accounts)
     token = secrets.token_urlsafe(32)
@@ -560,6 +568,67 @@ def admin_user_action(body, actor):
     return {"ok": True}
 
 
+def admin_provision_operators(body, actor):
+    """Create missing viewer accounts from the official roster; never reset existing credentials."""
+    password = str(body.get("initialPassword", ""))
+    confirmation = str(body.get("confirmPassword", ""))
+    if len(password) < 12 or len(password) > 1024:
+        raise ValueError("A senha temporária precisa ter pelo menos 12 caracteres.")
+    if not hmac.compare_digest(password, confirmation):
+        raise ValueError("A confirmação da senha temporária não confere.")
+    with STORE.lock:
+        roster = STORE.roster.copy()
+    if roster.empty or "responsible" not in roster.columns:
+        raise ValueError("O cadastro oficial de responsáveis ainda não foi carregado.")
+    names = {}
+    for raw_name in roster.responsible.astype(str):
+        display = canonical_responsible_name(raw_name.strip())
+        key = norm_key(display)
+        if not key or key in {norm_key("Responsável não identificado"), norm_key("TODOS OS CLIENTES")}:
+            continue
+        names.setdefault(key, display)
+    if not names:
+        raise ValueError("A planilha não contém responsáveis para provisionar.")
+    created, existing, conflicts = [], [], []
+    admin_name = os.environ.get("DASHBOARD_USER", "")
+    with _accounts_lock:
+        accounts = _load_accounts_for_admin()
+        occupied = {str(key).casefold(): key for key in accounts}
+        if admin_name:
+            occupied[admin_name.casefold()] = admin_name
+        candidates = {}
+        for key, display in sorted(names.items(), key=lambda item: item[1].casefold()):
+            username = key.casefold()
+            if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,31}", username):
+                conflicts.append({"operatorName": display, "reason": "Nome não gera um usuário válido."})
+                continue
+            if username in candidates and norm_key(candidates[username]) != key:
+                conflicts.append({"operatorName": display, "reason": "Conflito ao gerar usuário."})
+                continue
+            candidates[username] = display
+        for username, display in candidates.items():
+            actual_key = occupied.get(username.casefold())
+            if actual_key:
+                account = accounts.get(actual_key, {})
+                if norm_key(account.get("operator_name", "")) == norm_key(display):
+                    existing.append({"username": actual_key, "operatorName": display})
+                else:
+                    conflicts.append({"operatorName": display, "username": actual_key,
+                                      "reason": "O usuário já está cadastrado para outra conta."})
+                continue
+            accounts[username] = {**_new_password_record(password), "role": "Visualizador",
+                                  "disabled": False, "operator_name": display,
+                                  "must_change_password": True,
+                                  "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
+            occupied[username.casefold()] = username
+            created.append({"username": username, "operatorName": display})
+        if created:
+            _save_accounts_for_admin(accounts)
+    if created:
+        _audit("ACESSOS DE OPERADORES CRIADOS", actor, "", f"contas criadas={len(created)}; já existentes={len(existing)}; conflitos={len(conflicts)}")
+    return {"ok": True, "created": created, "existing": existing, "conflicts": conflicts}
+
+
 def admin_start_reset(body, actor):
     username = str(body.get("username", "")).strip()
     if not username or username.casefold() == os.environ.get("DASHBOARD_USER", "").casefold():
@@ -575,42 +644,6 @@ def admin_start_reset(body, actor):
         }
     _audit("RESET DE SENHA INICIADO", actor, actual, "Token temporário emitido; validade de 30 minutos")
     return {"ok": True, "username": actual, "resetToken": token, "expiresInMinutes": 30}
-
-
-def change_own_password(body, username):
-    current = str(body.get("currentPassword", ""))
-    password = str(body.get("newPassword", ""))
-    if len(password) < 12 or len(password) > 1024:
-        raise ValueError("A nova senha precisa ter pelo menos 12 caracteres.")
-    with _accounts_lock:
-        accounts = _load_accounts_for_admin()
-        actual = next((key for key in accounts if key.casefold() == username.casefold()), None)
-        if not actual:
-            raise ValueError("Conta de operador não encontrada.")
-        account = accounts[actual]
-        if account.get("role") == "Admin" or not account.get("responsible"):
-            raise ValueError("A troca obrigatória está disponível apenas para contas de operador provisionadas.")
-        if not account.get("must_change_password", False):
-            raise ValueError("A senha temporária já foi substituída.")
-        if not _password_record_matches(account, current):
-            raise ValueError("A senha temporária atual está incorreta.")
-        if _password_record_matches(account, password):
-            raise ValueError("A nova senha precisa ser diferente da senha atual.")
-        account.update(_new_password_record(password))
-        account["must_change_password"] = False
-        _save_accounts_for_admin(accounts)
-    _audit("SENHA INICIAL ALTERADA", username, username, "Senha temporária substituída pelo usuário")
-    return {"ok": True, "redirect": "/painelgeral.html"}
-
-
-def _password_record_matches(account, password):
-    try:
-        salt = bytes.fromhex(account["salt"])
-        expected = bytes.fromhex(account["hash"])
-        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, int(account["iterations"]))
-        return hmac.compare_digest(actual, expected)
-    except (KeyError, TypeError, ValueError):
-        return False
 
 
 def complete_password_reset(body):
@@ -630,6 +663,7 @@ def complete_password_reset(body):
         if not actual:
             raise ValueError("Usuário não encontrado.")
         accounts[actual].update(_new_password_record(password))
+        accounts[actual]["must_change_password"] = False
         _save_accounts_for_admin(accounts)
     with _sessions_lock:
         for session_token, session in list(_sessions.items()):
@@ -848,8 +882,8 @@ class DashboardStore:
         self.rebuild()
 
 
-    def snapshot(self, query, responsible_scope=None):
-        cacheable = responsible_scope is None and not any((values or [""])[0] for values in query.values())
+    def snapshot(self, query, user_scope=None):
+        cacheable = user_scope is None and not any((values or [""])[0] for values in query.values())
         with self.lock:
             if cacheable and not self.refreshing and self.snapshot_cache is not None:
                 return self.snapshot_cache
@@ -862,15 +896,14 @@ class DashboardStore:
             last_error=self.last_error
             responsibles_loaded=not self.roster.empty
         cfg=load_config()
-        scoped = responsible_scope is not None
-        if scoped:
-            if not records.empty:
-                target_key = norm_key(responsible_scope)
-                records = records[records.responsible.fillna("").astype(str).map(norm_key) == target_key].copy()
+        if user_scope is not None:
+            scope_key = norm_key(user_scope)
+            if scope_key and not records.empty:
+                records = records[records.responsible.map(norm_key) == scope_key].copy()
+            else:
+                records = records.iloc[0:0].copy()
+            # Diagnostics can mention matrices and operators outside this account's scope.
             file_status = []
-            message = "Dados restritos à carteira atribuída pelo cadastro oficial."
-            last_error = ""
-            duplicate_count = 0
         all_records=records.copy()
         records=filter_records(records,query)
         now=date.today()
@@ -887,7 +920,7 @@ class DashboardStore:
             services.append({"key":service,"name":service,"active":len(a),"inactive":len(inactive),"completed":len(c),"inProgress":len(a)-len(c),"pending":len(p),"achieved":len(c)})
         indicators=classify_indicator_records(records)
         indicator_counts={k:{"count":len(v),"clients":int(v.client.nunique()) if not v.empty else 0} for k,v in indicators.items()}
-        quality=make_quality(records,[] if scoped else file_status,now,cfg["stale_contact_days"])
+        quality=make_quality(records,file_status,now,cfg["stale_contact_days"])
         # The workbook's traffic-light icons are conditional formatting on each
         # service's last-contact date; do not turn every record into a manual-review alert.
         qrecords=[]
@@ -921,7 +954,7 @@ class DashboardStore:
             for _,r in quality.iterrows():
                 quality_rows.append({"type":str(r.get("tipo") or "Alerta"),"client":str(r.get("cliente") or ""),"operator":str(r.get("operadora") or ""),"service":str(r.get("serviço") or ""),"status":str(r.get("status") or ""),"lastContact":iso(r.get("último_contato")),"source":str(r.get("fonte") or ""),"detail":str(r.get("detalhe") or "")})
         updated=last_success.isoformat(timespec="seconds") if last_success else None
-        response={"mode":"live","statusLabel":"CARTEIRA OPERACIONAL" if scoped else ("ATUALIZAÇÃO EM ANDAMENTO" if refreshing else ("MATRIZES · COM AVISOS" if last_error or any(f.get("error") or f.get("warnings") for f in file_status) else "MATRIZES · ATUALIZADAS")),"statusMessage":message,"updatedAt":updated,"responsibleScope":responsible_scope if scoped else None,"responsiblesLoaded":responsibles_loaded,"referenceDate":now.isoformat(),"kpis":{"active":len(active),"inactive":int(records.status.map(is_inactive).sum()) if not records.empty else 0,"completed":len(completed),"inProgress":len(active)-len(completed),"pending":len(pending),"owners":len({x["name"] for x in owner_groups if x["name"]!="Responsável não identificado"}),"unassigned":int((records.responsible=="Responsável não identificado").sum()) if not records.empty else 0,"completionRate":round(len(completed)/len(active)*100) if len(active) else 0,"markerReview":sum(x["marker"]=="Revisar" and is_active(x["status"]) and not is_completed(x["status"]) for x in mapped)},"services":services,"processes":mapped,"pendingRecords":pending_mapped,"owners":owner_groups,"priorities":priorities,"indicators":indicator_counts,"quality":quality_rows,"qualitySummary":qrecords,"fileStatus":[] if scoped else file_status,"filterOptions":all_opts,"config":{"pendingDays":cfg["pending_days"],"pendingRedDays":cfg.get("pending_red_days",10),"refreshSeconds":cfg["refresh_seconds"],"staleContactDays":cfg["stale_contact_days"]},"duplicates":duplicate_count}
+        response={"mode":"live","statusLabel":"ATUALIZAÇÃO EM ANDAMENTO" if refreshing else ("MATRIZES · COM AVISOS" if last_error or any(f.get("error") or f.get("warnings") for f in file_status) else "MATRIZES · ATUALIZADAS"),"statusMessage":message,"updatedAt":updated,"responsiblesLoaded":responsibles_loaded,"referenceDate":now.isoformat(),"kpis":{"active":len(active),"inactive":int(records.status.map(is_inactive).sum()) if not records.empty else 0,"completed":len(completed),"inProgress":len(active)-len(completed),"pending":len(pending),"owners":len({x["name"] for x in owner_groups if x["name"]!="Responsável não identificado"}),"unassigned":int((records.responsible=="Responsável não identificado").sum()) if not records.empty else 0,"completionRate":round(len(completed)/len(active)*100) if len(active) else 0,"markerReview":sum(x["marker"]=="Revisar" and is_active(x["status"]) and not is_completed(x["status"]) for x in mapped)},"services":services,"processes":mapped,"pendingRecords":pending_mapped,"owners":owner_groups,"priorities":priorities,"indicators":indicator_counts,"quality":quality_rows,"qualitySummary":qrecords,"fileStatus":file_status,"filterOptions":all_opts,"config":{"pendingDays":cfg["pending_days"],"pendingRedDays":cfg.get("pending_red_days",10),"refreshSeconds":cfg["refresh_seconds"],"staleContactDays":cfg["stale_contact_days"]},"duplicates":duplicate_count}
         if cacheable:
             with self.lock:
                 if not self.refreshing:
@@ -1013,27 +1046,6 @@ class Handler(BaseHTTPRequestHandler):
                     _sessions.pop(token, None)
                     return False
             return True
-    def _must_change_password(self, username=None):
-        username = username or self._session_username()
-        if not username or hmac.compare_digest(username, os.environ.get("DASHBOARD_USER", "\\0")):
-            return False
-        try:
-            with _accounts_lock:
-                account = self._accounts().get(username, {})
-        except RuntimeError:
-            return False
-        return bool(account.get("must_change_password", False))
-    def _responsible_scope(self, username=None):
-        username = username or self._session_username()
-        if self._is_admin(username):
-            return (True, None)
-        try:
-            with _accounts_lock:
-                account = self._accounts().get(username, {})
-        except RuntimeError:
-            account = {}
-        responsible = str(account.get("responsible", "")).strip()
-        return (bool(responsible), responsible or None)
     def _session_username(self):
         token = self._cookie_token()
         with _sessions_lock:
@@ -1053,6 +1065,35 @@ class Handler(BaseHTTPRequestHandler):
         except RuntimeError:
             return False
         return account.get("role") == "Admin" and not account.get("disabled", False)
+    def _session_account(self, username=None):
+        username = username or self._session_username()
+        if not username or username == os.environ.get("DASHBOARD_USER", ""):
+            return {}
+        try:
+            with _accounts_lock:
+                return dict(self._accounts().get(username, {}))
+        except RuntimeError:
+            return {}
+    def _needs_password_change(self, username=None):
+        return bool(self._session_account(username).get("must_change_password", False))
+    def _can_access_record(self, record_id):
+        if self._is_admin():
+            return True
+        scope = norm_key(self._session_account().get("operator_name", ""))
+        if not scope:
+            return False
+        with STORE.lock:
+            matches = STORE.records[STORE.records.record_id.astype(str) == str(record_id)] if not STORE.records.empty else STORE.records
+            return not matches.empty and bool(matches.responsible.map(norm_key).eq(scope).all())
+    def _can_access_supervision_key(self, key):
+        if self._is_admin():
+            return True
+        scope = norm_key(self._session_account().get("operator_name", ""))
+        if not scope:
+            return False
+        with STORE.lock:
+            matches = STORE.records[STORE.records.supervision_key.astype(str) == str(key)] if not STORE.records.empty else STORE.records
+            return not matches.empty and bool(matches.responsible.map(norm_key).eq(scope).all())
     def require_admin(self):
         if not self.authorize():
             return False
@@ -1072,13 +1113,7 @@ class Handler(BaseHTTPRequestHandler):
             logger.error("Cadastro de contas indisponível; nenhuma conta nova será criada.")
             raise RuntimeError("Cadastro de contas indisponível. Peça ao administrador para verificar o armazenamento persistente.") from exc
     def _password_matches(self, stored, password):
-        try:
-            salt = bytes.fromhex(stored["salt"])
-            expected = bytes.fromhex(stored["hash"])
-            actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, int(stored["iterations"]))
-            return hmac.compare_digest(actual, expected)
-        except (KeyError, TypeError, ValueError):
-            return False
+        return _password_record_matches(stored, password)
     def _valid_login(self, username, password):
         admin_user = os.environ.get("DASHBOARD_USER", "")
         admin_password = os.environ.get("DASHBOARD_PASSWORD", "")
@@ -1135,38 +1170,31 @@ class Handler(BaseHTTPRequestHandler):
         parsed=urlparse(self.path)
         if parsed.path=="/api/health":return self.send_json({"ok":True,"refreshing":STORE.refreshing,"updatedAt":STORE.last_success.isoformat(timespec="seconds") if STORE.last_success else None})
         if parsed.path=="/":
+            destination="/login.html"
             if self.has_session() and self._auth_configured():
-                destination = "/primeiro-acesso.html" if self._must_change_password() else "/painelgeral.html"
-            else:
-                destination = "/login.html"
+                destination="/primeiro-acesso.html" if self._needs_password_change() else "/painelgeral.html"
             return self._redirect(destination)
         if parsed.path=="/login":return self._redirect("/login.html",301)
         if parsed.path=="/reset-senha.html":return self.send_file("reset-senha.html")
-        if parsed.path=="/primeiro-acesso.html":
-            if not self.has_session():return self._redirect("/login.html")
-            if not self._must_change_password():return self._redirect("/painelgeral.html")
-            return self.send_file("primeiro-acesso.html")
+        if parsed.path=="/primeiro-acesso.html":return self.send_file("primeiro-acesso.html")
         if parsed.path=="/login.html":
             if self.has_session() and self._auth_configured():
-                return self._redirect("/primeiro-acesso.html" if self._must_change_password() else "/painelgeral.html")
+                return self._redirect("/primeiro-acesso.html" if self._needs_password_change() else "/painelgeral.html")
             return self.send_file("login.html")
         if parsed.path in {"/assets/login.css","/assets/login.js","/assets/brand-logo.png","/assets/reset-password.js","/assets/first-access.js"}:
             return self.send_file(parsed.path.lstrip("/"))
         module_aliases={"/resumo.html":"resumo","/credenciamento.html":"credenciamento","/reajuste.html":"reajuste","/extensao.html":"extensao","/aproximacao.html":"aproximacao","/produtividade.html":"produtividade","/pendentes.html":"pendentes","/alertas.html":"alertas","/processos.html":"processos"}
         if parsed.path in {"/painelgeral.html", *module_aliases}:
             if not self.has_session():return self._redirect("/login.html")
+            if self._needs_password_change():return self._redirect("/primeiro-acesso.html")
             if not self._auth_configured():return self.send_json({"error":"Acesso indisponível: o administrador precisa configurar as credenciais do painel."},503)
             if parsed.path in module_aliases:return self._redirect(f"/painelgeral.html#{module_aliases[parsed.path]}")
-            if self._must_change_password():return self._redirect("/primeiro-acesso.html")
             return self.send_file("painelgeral.html")
         if not self.authorize():return
-        if self._must_change_password() and parsed.path != "/api/session":
-            return self.send_json({"error":"Troque a senha temporária antes de acessar o painel."}, 403)
         if parsed.path=="/api/session":
             username = self._session_username()
-            scoped, responsible = self._responsible_scope(username)
-            return self.send_json({"authenticated":True,"username":username,"role":"Admin" if self._is_admin(username) else "Visualizador",
-                                   "responsible":responsible,"mustChangePassword":self._must_change_password(username)})
+            account = self._session_account(username)
+            return self.send_json({"authenticated":True,"username":username,"role":"Admin" if self._is_admin(username) else "Visualizador","operatorName":str(account.get("operator_name", "")),"mustChangePassword":bool(account.get("must_change_password", False))})
         if parsed.path=="/api/admin/users":
             if not self.require_admin(): return
             return self.send_json(admin_users_payload(self))
@@ -1177,10 +1205,9 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require_admin(): return
             return self.send_json(STORE.snapshot(parse_qs(parsed.query)))
         if parsed.path=="/api/dashboard":
-            scoped, responsible = self._responsible_scope()
-            if not scoped:
-                return self.send_json({"error":"Esta conta ainda não está vinculada a um responsável na planilha oficial."}, 403)
-            return self.send_json(STORE.snapshot(parse_qs(parsed.query), responsible_scope=responsible))
+            username = self._session_username()
+            scope = None if self._is_admin(username) else str(self._session_account(username).get("operator_name", ""))
+            return self.send_json(STORE.snapshot(parse_qs(parsed.query), user_scope=scope))
         allowed={"assets/styles.css","assets/app.css","assets/data-service.js","assets/dashboard-metrics.js","assets/charts.js","assets/app.js","assets/admin.js","assets/reset-password.js"}
         relative=parsed.path.lstrip("/")
         if relative not in allowed:return self.send_json({"error":"Recurso não encontrado."},404)
@@ -1210,12 +1237,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error":"Usuário ou senha incorretos."},401)
         _login_event(username, True, "", ip)
         with _login_attempts_lock:_login_attempts.pop(ip,None)
+        if username != os.environ.get("DASHBOARD_USER", "") and self._session_account(username).get("must_change_password", False):
+            return self.send_json({"ok":True,"mustChangePassword":True,"redirect":"/primeiro-acesso.html"})
         token=secrets.token_urlsafe(32)
         with _sessions_lock:_sessions[token]={"expires":now+_SESSION_TTL,"username":username}
         secure="; Secure" if self._secure_cookie() else ""
         cookie=f"{_SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={_SESSION_TTL}{secure}"
-        redirect = "/primeiro-acesso.html" if self._must_change_password(username) else "/painelgeral.html"
-        return self.send_json({"ok":True,"redirect":redirect},200,{"Set-Cookie":cookie})
+        return self.send_json({"ok":True,"redirect":"/painelgeral.html"},200,{"Set-Cookie":cookie})
     def register(self):
         if not self._auth_configured():
             return self.send_json({"error":"O administrador precisa configurar as credenciais do painel antes do cadastro."},503)
@@ -1273,24 +1301,21 @@ class Handler(BaseHTTPRequestHandler):
         parsed=urlparse(self.path)
         if parsed.path=="/api/login":return self.login()
         if parsed.path=="/api/register":return self.register()
-        if parsed.path=="/api/password/change":
-            if not self._auth_configured() or not self.has_session():
-                return self.send_json({"error":"Entre novamente para alterar a senha."}, 401)
+        if parsed.path=="/api/password/first-access":
+            if not self._auth_configured():
+                return self.send_json({"error":"Acesso indisponível: o administrador precisa configurar as credenciais do painel."}, 503)
             try:
                 n = int(self.headers.get("Content-Length", "0"))
                 if n <= 0 or n > 5000: return self.send_json({"error":"Dados inválidos."}, 400)
                 body = json.loads(self.rfile.read(n))
-                result = change_own_password(body, self._session_username())
-                token = self._cookie_token()
-                with _sessions_lock:
-                    for session_token, session in list(_sessions.items()):
-                        if session_token != token and str(session.get("username", "")).casefold() == self._session_username().casefold():
-                            _sessions.pop(session_token, None)
-                return self.send_json(result)
+                result, cookie = complete_first_access(body, self.client_address[0], self._secure_cookie())
+                return self.send_json(result, 200, {"Set-Cookie": cookie})
             except ValueError as exc:
                 return self.send_json({"error":str(exc)}, 400)
+            except RuntimeError as exc:
+                return self.send_json({"error":str(exc)}, 503)
             except Exception:
-                return self.send_json({"error":"Não foi possível atualizar a senha."}, 400)
+                return self.send_json({"error":"Não foi possível concluir o primeiro acesso."}, 400)
         if parsed.path=="/api/password/reset":
             try:
                 n = int(self.headers.get("Content-Length", "0"))
@@ -1338,17 +1363,16 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=STORE.refresh,kwargs={"force":True},daemon=True).start()
                 return self.send_json({"ok":True,"message":"Atualização iniciada."},202)
             if parsed.path=="/api/marker":
-                if not self._is_admin():
-                    scoped, responsible = self._responsible_scope()
-                    target = STORE.records[STORE.records.record_id.astype(str) == str(body.get("record_id", ""))] if not STORE.records.empty else STORE.records
-                    if not scoped or target.empty or not any(norm_key(x) == norm_key(responsible) for x in target.responsible.astype(str)):
-                        return self.send_json({"error":"Você não pode alterar registros fora da sua carteira."}, 403)
-                STORE.mark(str(body.get("record_id","")),str(body.get("marked","")))
+                record_id = str(body.get("record_id", ""))
+                if not self._can_access_record(record_id):
+                    return self.send_json({"error":"Registro não disponível para esta conta."}, 404)
+                STORE.mark(record_id,str(body.get("marked","")))
                 return self.send_json({"ok":True})
             if parsed.path=="/api/supervision":
-                if not self._is_admin():
-                    return self.send_json({"error":"A alteração de supervisão é restrita ao administrador."}, 403)
-                STORE.save_supervision(str(body.get("supervision_key","")),str(body.get("supervisor","")))
+                supervision_key_value = str(body.get("supervision_key", ""))
+                if not self._can_access_supervision_key(supervision_key_value):
+                    return self.send_json({"error":"Registro não disponível para esta conta."}, 404)
+                STORE.save_supervision(supervision_key_value,str(body.get("supervisor","")))
                 return self.send_json({"ok":True})
             return self.send_json({"error":"Endpoint não encontrado."},404)
         except ValueError as exc:

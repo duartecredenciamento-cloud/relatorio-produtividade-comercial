@@ -304,13 +304,28 @@
 #view-resumo #goalBreakdowns{display:block;width:100%;max-width:none;grid-column:1/-1}
 #view-resumo #goalBreakdowns .goal-breakdown-grid{width:100%;max-width:none}
 
-
-/* Cores fixas dos três conjuntos de indicadores; preservar também no estado filtrado. */
-.kpi-card[data-tone="orange"]{border-color:#ffad4370;background:linear-gradient(145deg,#302516,#171a2e)}
-.kpi-card[data-tone="orange"] .kpi-value,.kpi-card[data-tone="orange"] .kpi-icon{color:#ffc268}
-.kpi-icon.baby{color:#b9e6ff;background:#b9e6ff1c}
-.kpi-card[data-tone="baby"]{border-color:#b9e6ff70;background:linear-gradient(145deg,#183147,#111d31)}
-.kpi-card[data-tone="baby"] .kpi-value,.kpi-card[data-tone="baby"] .kpi-icon{color:#b9e6ff}
-.kpi-card.interactive-card[data-tone="orange"]:is(:hover,:focus-visible,.is-selected){border-color:#ffad43;background:linear-gradient(110deg,#ff941830,#ff941812);box-shadow:inset 0 0 0 1px #ffad4355,0 0 18px #ff94182c}
-.kpi-card.interactive-card[data-tone="baby"]:is(:hover,:focus-visible,.is-selected){border-color:#b9e6ff;background:linear-gradient(110deg,#b9e6ff2a,#b9e6ff10);box-shadow:inset 0 0 0 1px #b9e6ff55,0 0 18px #b9e6ff26}
-.kpi-card.interactive-card[data-tone="red"]:is(:hover,:focus-visible,.is-selected){border-color:#ff6076;background:linear-gradient(110deg,#ff536d2e,#ff536d12);box-shadow:inset 0 0 0 1px #ff607655,0 0 18px #ff536d26}
+/* Abas de Operação: mesma cor por conjunto, sem mudar o acento ao selecionar para filtrar. */
+#view-credenciamento .module-kpis>.kpi-card:nth-child(-n+3),#view-reajuste .module-kpis>.kpi-card:nth-child(-n+3),#view-extensao .module-kpis>.kpi-card:nth-child(-n+3),#view-aproximacao .module-kpis>.kpi-card:nth-child(-n+3){border-color:#ff94186b;background:linear-gradient(145deg,#382717,#0d1d33);}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(-n+3) .kpi-value,#view-reajuste .module-kpis>.kpi-card:nth-child(-n+3) .kpi-value,#view-extensao .module-kpis>.kpi-card:nth-child(-n+3) .kpi-value,#view-aproximacao .module-kpis>.kpi-card:nth-child(-n+3) .kpi-value{color:#ffc16e}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(-n+3) .kpi-icon,#view-reajuste .module-kpis>.kpi-card:nth-child(-n+3) .kpi-icon,#view-extensao .module-kpis>.kpi-card:nth-child(-n+3) .kpi-icon,#view-aproximacao .module-kpis>.kpi-card:nth-child(-n+3) .kpi-icon{color:#ffc16e;background:#ff941826}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(4),#view-reajuste .module-kpis>.kpi-card:nth-child(4),#view-extensao .module-kpis>.kpi-card:nth-child(4),#view-aproximacao .module-kpis>.kpi-card:nth-child(4){border-color:#91d7ff70;background:linear-gradient(145deg,#142d43,#0d1d33)}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(4) .kpi-value,#view-reajuste .module-kpis>.kpi-card:nth-child(4) .kpi-value,#view-extensao .module-kpis>.kpi-card:nth-child(4) .kpi-value,#view-aproximacao .module-kpis>.kpi-card:nth-child(4) .kpi-value{color:#b5e5ff}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(4) .kpi-icon,#view-reajuste .module-kpis>.kpi-card:nth-child(4) .kpi-icon,#view-extensao .module-kpis>.kpi-card:nth-child(4) .kpi-icon,#view-aproximacao .module-kpis>.kpi-card:nth-child(4) .kpi-icon{color:#b5e5ff;background:#91d7ff1e}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(5),#view-reajuste .module-kpis>.kpi-card:nth-child(5),#view-extensao .module-kpis>.kpi-card:nth-child(5),#view-aproximacao .module-kpis>.kpi-card:nth-child(5){border-color:#ff6c7c77;background:linear-gradient(145deg,#301b2a,#171a2e)}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(5) .kpi-value,#view-reajuste .module-kpis>.kpi-card:nth-child(5) .kpi-value,#view-extensao .module-kpis>.kpi-card:nth-child(5) .kpi-value,#view-aproximacao .module-kpis>.kpi-card:nth-child(5) .kpi-value{color:#ff8995}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(5) .kpi-icon,#view-reajuste .module-kpis>.kpi-card:nth-child(5) .kpi-icon,#view-extensao .module-kpis>.kpi-card:nth-child(5) .kpi-icon,#view-aproximacao .module-kpis>.kpi-card:nth-child(5) .kpi-icon{color:#ff8995;background:#ff536d22}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(-n+3).interactive-card.is-selected,#view-reajuste .module-kpis>.kpi-card:nth-child(-n+3).interactive-card.is-selected,#view-extensao .module-kpis>.kpi-card:nth-child(-n+3).interactive-card.is-selected,#view-aproximacao .module-kpis>.kpi-card:nth-child(-n+3).interactive-card.is-selected{border-color:#ffad43;background:linear-gradient(145deg,#382717,#0d1d33);box-shadow:inset 0 0 0 1px #ffad4333,0 0 18px #ff941822}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(4).interactive-card.is-selected,#view-reajuste .module-kpis>.kpi-card:nth-child(4).interactive-card.is-selected,#view-extensao .module-kpis>.kpi-card:nth-child(4).interactive-card.is-selected,#view-aproximacao .module-kpis>.kpi-card:nth-child(4).interactive-card.is-selected{border-color:#b5e5ff;background:linear-gradient(145deg,#142d43,#0d1d33);box-shadow:inset 0 0 0 1px #91d7ff33,0 0 18px #91d7ff18}
+#view-credenciamento .module-kpis>.kpi-card:nth-child(5).interactive-card.is-selected,#view-reajuste .module-kpis>.kpi-card:nth-child(5).interactive-card.is-selected,#view-extensao .module-kpis>.kpi-card:nth-child(5).interactive-card.is-selected,#view-aproximacao .module-kpis>.kpi-card:nth-child(5).interactive-card.is-selected{border-color:#ff8995;background:linear-gradient(145deg,#301b2a,#171a2e);box-shadow:inset 0 0 0 1px #ff6c7c33,0 0 18px #ff536d18}
+#kpiGrid>.kpi-card:nth-child(-n+3){border-color:#ff94186b;background:linear-gradient(145deg,#382717,#0d1d33)}
+#kpiGrid>.kpi-card:nth-child(-n+3) .kpi-value,#kpiGrid>.kpi-card:nth-child(-n+3) .kpi-icon{color:#ffc16e}
+#kpiGrid>.kpi-card:nth-child(-n+3) .kpi-icon{background:#ff941826}
+#kpiGrid>.kpi-card:nth-child(4){border-color:#91d7ff70;background:linear-gradient(145deg,#142d43,#0d1d33)}
+#kpiGrid>.kpi-card:nth-child(4) .kpi-value,#kpiGrid>.kpi-card:nth-child(4) .kpi-icon{color:#b5e5ff}
+#kpiGrid>.kpi-card:nth-child(4) .kpi-icon{background:#91d7ff1e}
+#kpiGrid>.kpi-card:nth-child(5){border-color:#ff6c7c77;background:linear-gradient(145deg,#301b2a,#171a2e)}
+#kpiGrid>.kpi-card:nth-child(5) .kpi-value,#kpiGrid>.kpi-card:nth-child(5) .kpi-icon{color:#ff8995}
+#kpiGrid>.kpi-card:nth-child(5) .kpi-icon{background:#ff536d22}
+#kpiGrid>.kpi-card:nth-child(-n+3).interactive-card.is-selected{border-color:#ffad43;background:linear-gradient(145deg,#382717,#0d1d33);box-shadow:inset 0 0 0 1px #ffad4333,0 0 18px #ff941822}
+#kpiGrid>.kpi-card:nth-child(4).interactive-card.is-selected{border-color:#b5e5ff;background:linear-gradient(145deg,#142d43,#0d1d33);box-shadow:inset 0 0 0 1px #91d7ff33,0 0 18px #91d7ff18}
+#kpiGrid>.kpi-card:nth-child(5).interactive-card.is-selected{border-color:#ff8995;background:linear-gradient(145deg,#301b2a,#171a2e);box-shadow:inset 0 0 0 1px #ff6c7c33,0 0 18px #ff536d18}

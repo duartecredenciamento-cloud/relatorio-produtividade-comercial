@@ -48,7 +48,6 @@
             <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Digite sua senha" required>
             <button class="password-toggle" id="togglePassword" type="button" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
           </div>
-          <a class="forgot-password" href="/reset-senha.html">Esqueceu sua senha? Redefinir senha</a>
 
           <div class="error-message" id="loginError" role="alert" aria-live="polite" hidden></div>
           <button class="submit-button" id="submitButton" type="submit"><span class="button-label">Entrar no painel</span><span class="button-arrow" aria-hidden="true">→</span><span class="button-spinner" aria-hidden="true"></span></button>
@@ -64,8 +63,10 @@
         </form>
         <div class="error-message" id="authError" role="alert" aria-live="polite" hidden></div>
         <button class="auth-switch" id="authSwitch" type="button">Ainda não tem acesso? Criar conta com convite</button>
+        <a class="auth-switch" href="/primeiro-acesso.html">Primeiro acesso? Entrar com senha temporária</a>
+        <a class="auth-switch" href="/reset-senha.html">Esqueceu sua senha? Redefinir senha</a>
 
-        <div class="access-note"><span class="note-dot"></span><span>O cadastro requer código de convite e autorização do administrador.</span></div>
+        <div class="access-note"><span class="note-dot"></span><span>Operadores: use o usuário e a senha temporária fornecidos pelo administrador e crie sua senha pessoal no primeiro acesso.</span></div>
         <div class="form-footer"><span>DUARTE</span><span>PRODUTIVIDADE COMERCIAL</span><span>·</span><span>ACESSO PRIVADO</span></div>
       </div>
     </section>
