@@ -311,3 +311,17 @@
 .view-history-button:disabled:hover{border-color:var(--line);color:#a8bbd0;background:#ffffff06}
 .kpi-card.interactive-card.is-selected{filter:brightness(1.06)}
 @media(max-width:760px){.top-left{gap:8px}.view-history-controls{gap:3px}.view-history-button{width:28px;height:28px}}
+
+
+/* Paleta por conjunto: processos ativos laranja, metas pendentes azul-claro e inativos vermelho. */
+.kpi-card[data-tone="orange"]{border-color:#ff9b4566;background:linear-gradient(145deg,#392719,#171a2e)}
+.kpi-card[data-tone="orange"] .kpi-value,.kpi-card[data-tone="orange"] .kpi-icon{color:#ffad5a}
+.kpi-card[data-tone="orange"] .kpi-icon{background:#ff941824;border:1px solid #ffad3545}
+.kpi-card[data-tone="sky"]{border-color:#a9ddff77;background:linear-gradient(145deg,#173149,#101d31)}
+.kpi-card[data-tone="sky"] .kpi-value,.kpi-card[data-tone="sky"] .kpi-icon{color:#a9ddff}
+.kpi-card[data-tone="sky"] .kpi-icon{background:#8bcfff20;border:1px solid #a9ddff45}
+.kpi-card.interactive-card.is-selected[data-tone="orange"]{border-color:#ffc16e;box-shadow:inset 0 0 0 1px #ffbf6633,0 0 0 2px #ff941844,0 0 18px #ff94181c;background:linear-gradient(145deg,#392719,#171a2e);filter:brightness(1.07)}
+.kpi-card.interactive-card.is-selected[data-tone="sky"]{border-color:#c9edff;box-shadow:inset 0 0 0 1px #bce8ff35,0 0 0 2px #8bcfff55,0 0 18px #8bcfff22;background:linear-gradient(145deg,#173149,#101d31);filter:brightness(1.07)}
+.kpi-card.interactive-card.is-selected[data-tone="red"]{border-color:#ff9aa4;box-shadow:inset 0 0 0 1px #ff899533,0 0 0 2px #ff536d55,0 0 18px #ff536d22;background:linear-gradient(145deg,#301b2a,#171a2e);filter:brightness(1.07)}
+.goal-summary-card.goal-pending{border-color:#a9ddff66;background:linear-gradient(120deg,#173149,#0d1d33)}
+.goal-summary-card.goal-pending>b{color:#a9ddff}
