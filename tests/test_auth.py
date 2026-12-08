@@ -148,6 +148,7 @@ class AuthFlowTests(unittest.TestCase):
         viewer_cookie = headers["Set-Cookie"].split(";", 1)[0]
         status, _, payload = self.request("GET", "/api/session", cookie=viewer_cookie)
         self.assertEqual(json.loads(payload)["role"], "Visualizador")
+        self.assertEqual(self.request("GET", "/api/dashboard", cookie=viewer_cookie)[0], 403)
         self.assertEqual(self.request("GET", "/api/admin/users", cookie=viewer_cookie)[0], 403)
         self.assertEqual(self.request("POST", "/api/admin/export.csv", {"title":"teste","rows":[{"x":1}]}, cookie=viewer_cookie)[0], 403)
         self.assertEqual(self.request("GET", "/api/admin/dashboard", cookie=viewer_cookie)[0], 403)
@@ -220,7 +221,6 @@ class AuthFlowTests(unittest.TestCase):
         from pathlib import Path
         source = Path(__file__).resolve().parents[1] / "dados" / "clientes_credenciamento_responsaveis.xlsx"
         content = source.read_bytes()
-        expected_rows = app_server.read_responsibles(source)[0].shape[0]
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "official.xlsx"
             target.write_bytes(b"previous-valid-file")
@@ -234,8 +234,8 @@ class AuthFlowTests(unittest.TestCase):
                         "filename": "clientes_credenciamento_responsaveis.xlsx",
                         "content_base64": base64.b64encode(content).decode("ascii")
                     }, "admin-test")
-                    self.assertEqual(result["rows"], expected_rows)
-                    self.assertEqual(app_server.read_responsibles(target)[0].shape[0], expected_rows)
+                    self.assertEqual(result["rows"], 34)
+                    self.assertEqual(app_server.read_responsibles(target)[0].shape[0], 34)
                     valid_bytes = target.read_bytes()
                     with self.assertRaises(ValueError):
                         app_server.install_responsibles_upload({
@@ -289,6 +289,90 @@ class AuthFlowTests(unittest.TestCase):
         status, headers, _ = self.request("POST", "/api/login", {"username": user, "password": password})
         self.assertEqual(status, 200)
         self.assertEqual(self.request("GET", "/painelgeral.html", cookie=headers["Set-Cookie"].split(";", 1)[0])[0], 200)
+
+
+    def test_operator_provisioning_requires_password_change_and_scoped_session(self):
+        status, headers, _ = self.request("POST", "/api/login", {
+            "username": self.admin_user, "password": self.admin_password
+        })
+        self.assertEqual(status, 200)
+        admin_cookie = headers["Set-Cookie"].split(";", 1)[0]
+        temporary = "TempTeste@2027"
+        status, _, body = self.request("POST", "/api/admin/provision-operators", {
+            "temporaryPassword": temporary
+        }, cookie=admin_cookie)
+        self.assertEqual(status, 201)
+        provision = json.loads(body)
+        self.assertGreaterEqual(len(provision["created"]), 1)
+        operator = provision["created"][0]
+        accounts = app_server._load_accounts_for_admin()
+        self.assertEqual(accounts[operator["username"]]["responsible"], operator["responsible"])
+        self.assertTrue(accounts[operator["username"]]["must_change_password"])
+        account_json = app_server._ACCOUNTS_FILE.read_text(encoding="utf-8")
+        self.assertNotIn(temporary, account_json)
+
+        status, headers, body = self.request("POST", "/api/login", {
+            "username": operator["username"], "password": temporary
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["redirect"], "/primeiro-acesso.html")
+        operator_cookie = headers["Set-Cookie"].split(";", 1)[0]
+        self.assertEqual(self.request("GET", "/primeiro-acesso.html", cookie=operator_cookie)[0], 200)
+        status, _, body = self.request("GET", "/api/session", cookie=operator_cookie)
+        self.assertTrue(json.loads(body)["mustChangePassword"])
+        self.assertEqual(self.request("GET", "/api/dashboard", cookie=operator_cookie)[0], 403)
+
+        status, _, body = self.request("POST", "/api/password/change", {
+            "currentPassword": temporary, "newPassword": "MinhaNovaSenha@2027"
+        }, cookie=operator_cookie)
+        self.assertEqual(status, 200)
+        status, _, body = self.request("GET", "/api/session", cookie=operator_cookie)
+        self.assertFalse(json.loads(body)["mustChangePassword"])
+        status, _, body = self.request("GET", "/api/dashboard", cookie=operator_cookie)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["responsibleScope"], operator["responsible"])
+
+        old_hash = app_server._load_accounts_for_admin()[operator["username"]]["hash"]
+        status, _, body = self.request("POST", "/api/admin/provision-operators", {
+            "temporaryPassword": "OutraTemp@2027"
+        }, cookie=admin_cookie)
+        self.assertEqual(status, 201)
+        self.assertEqual(app_server._load_accounts_for_admin()[operator["username"]]["hash"], old_hash)
+        with app_server._accounts_lock:
+            remaining = app_server._load_accounts_for_admin()
+            for item in provision["created"]:
+                remaining.pop(item["username"], None)
+            app_server._save_accounts_for_admin(remaining)
+        with app_server._sessions_lock:
+            for token, session in list(app_server._sessions.items()):
+                if session.get("username") in {x["username"] for x in provision["created"]}:
+                    app_server._sessions.pop(token, None)
+
+    def test_scoped_snapshot_does_not_reuse_global_cache_or_leak_other_clients(self):
+        import pandas as pd
+        from unittest.mock import patch
+        store = app_server.DashboardStore()
+        rows = []
+        for client, responsible in (("Cliente A", "Responsável Alfa"), ("Cliente B", "Responsável Beta")):
+            rows.append({
+                "record_id": client, "client_code": client, "insurance_id": "", "client": client,
+                "operator": "Operadora", "service": "REAJUSTE", "category": "OPERADORA",
+                "priority": "REAJUSTE", "status": "EM ANDAMENTO", "responsible": responsible,
+                "supervisor": "", "supervision_key": "CLIENTE:"+client, "last_contact": pd.Timestamp("2026-12-01").date(),
+                "marker_status": "Revisar", "pending_class": "", "source": "Matriz "+client,
+                "source_row": 2, "notes": "", "detail": "", "client_match": "Cadastro oficial"
+            })
+        store.records = pd.DataFrame(rows)
+        store.file_status = [{"name":"Matriz Cliente B.xlsm","operator":"Operadora B","state":"Atualizada","rows":1,"error":"","warnings":[]}]
+        empty_quality = pd.DataFrame(columns=["tipo","cliente","operadora","serviço","status","último_contato","fonte","detalhe"])
+        with patch.object(app_server, "make_quality", return_value=empty_quality):
+            full = store.snapshot({})
+            self.assertEqual(len(full["processes"]), 2)
+            scoped = store.snapshot({}, responsible_scope="Responsável Alfa")
+        self.assertEqual([row["client"] for row in scoped["processes"]], ["Cliente A"])
+        self.assertEqual(scoped["filterOptions"]["clients"], ["Cliente A"])
+        self.assertEqual(scoped["fileStatus"], [])
+        self.assertNotIn("Cliente B", json.dumps(scoped, ensure_ascii=False))
 
 
 if __name__ == "__main__":

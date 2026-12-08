@@ -149,6 +149,9 @@
         <section class="admin-card"><div class="admin-card-head"><div><h2>Criar usuário</h2><p>Novas contas começam como Visualizador. O token de definição de senha é exibido uma única vez.</p></div></div>
           <form class="admin-create-form" id="adminCreateUser"><label>Nome de usuário<input name="username" minlength="3" maxlength="32" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,31}" placeholder="ex.: usuario.duarte"></label><button class="admin-button" type="submit">Criar usuário</button></form><div id="adminCreateResult" aria-live="polite"></div>
         </section>
+        <section class="admin-card"><div class="admin-card-head"><div><h2>Cadastrar operadores da planilha</h2><p>Cria contas de visualizador para os responsáveis oficiais e limita cada uma à própria carteira. A senha temporária é usada apenas nesta operação; a troca é obrigatória no primeiro acesso.</p></div></div>
+          <form id="provisionOperatorsForm" class="admin-create-form"><label>Senha temporária compartilhada<input name="temporaryPassword" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required placeholder="Mínimo de 12 caracteres"></label><button class="admin-button" type="submit">Criar contas da planilha</button></form><div id="provisionOperatorsResult" class="admin-inline-result" aria-live="polite">Os nomes de usuário serão derivados dos nomes oficiais dos responsáveis.</div>
+        </section>
         <section class="admin-card"><div class="admin-card-head"><div><h2>Usuários e permissões</h2><p>O administrador inicial é gerenciado pelas variáveis privadas do Railway.</p></div><span class="admin-count">${d.users.length} contas</span></div>
           <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>USUÁRIO</th><th>PERFIL</th><th>ESTADO</th><th>ORIGEM</th><th>AÇÕES</th></tr></thead><tbody>
           ${d.users.map(u=>`<tr><td><b>${safe(u.username)}</b></td><td>${safe(u.role)}</td><td><span class="admin-state ${u.status==="Ativa"?"active":"blocked"}">${safe(u.status)}</span></td><td>${safe(u.source)}</td><td>${u.source==="Railway"?'<small>Configuração externa</small>':`<div class="admin-actions"><button data-admin-action="role" data-user="${safe(u.username)}" data-role="${u.role==="Admin"?"Visualizador":"Admin"}">${u.role==="Admin"?"Tornar Visualizador":"Tornar Admin"}</button><button data-admin-action="${u.status==="Ativa"?"block":"unblock"}" data-user="${safe(u.username)}">${u.status==="Ativa"?"Bloquear":"Desbloquear"}</button><button data-admin-action="reset" data-user="${safe(u.username)}">Reset de senha</button></div>`}</td></tr>`).join("")}
@@ -164,6 +167,7 @@
         </section>`;
       attachAdminExports(host);
       $("#adminCreateUser")?.addEventListener("submit",createUser);
+      $("#provisionOperatorsForm")?.addEventListener("submit",provisionOperators);
       $("#adminRosterForm")?.addEventListener("submit",uploadRoster);
     }catch(err){host.innerHTML=`<div class="admin-heading"><div><span class="admin-eyebrow">CONTROLE E GOVERNANÇA</span><h1>Painel Admin<span>.</span></h1></div></div><div class="admin-error">${safe(err.message)}</div>`;}
   }
@@ -176,6 +180,25 @@
       // Keep the one-time token visible after refreshing the table.
       const result=$("#adminCreateResult"); if(result)result.innerHTML=`<div class="admin-token-box"><b>Usuário ${safe(r.username)} criado.</b><p>Token único · validade de 30 minutos · acesse /reset-senha.html</p><code>${safe(r.resetToken)}</code><button type="button" data-admin-action="copy-token" data-token="${safe(r.resetToken)}">Copiar token</button></div>`;
     }catch(err){toast(err.message);}
+  }
+  async function provisionOperators(e){
+    e.preventDefault();
+    const form=e.currentTarget,button=form.querySelector('button[type="submit"]'),out=$("#provisionOperatorsResult");
+    const temporaryPassword=new FormData(form).get("temporaryPassword");
+    if(String(temporaryPassword||"").length<12){out.textContent="A senha temporária precisa ter pelo menos 12 caracteres.";return;}
+    button.disabled=true;out.textContent="Criando contas vinculadas à planilha oficial…";
+    try{
+      const result=await api("/api/admin/provision-operators",{method:"POST",body:JSON.stringify({temporaryPassword})});
+      const users=(result.created||[]).map(x=>`${safe(x.responsible)} (${safe(x.username)})`);
+      const existing=(result.existing||[]).map(x=>`${safe(x.responsible)} (${safe(x.username)})`);
+      const conflicts=(result.conflicts||[]).map(x=>`${safe(x.responsible)} (${safe(x.username)})`);
+      out.innerHTML=`<b>${fmt(users.length)} conta(s) criada(s).</b>${users.length?`<p>${users.join(" · ")}</p>`:""}${existing.length?`<p>Já vinculadas, sem redefinir senha: ${existing.join(" · ")}</p>`:""}${conflicts.length?`<p class="error">Conflitos que exigem revisão: ${conflicts.join(" · ")}</p>`:""}<p>As contas novas precisam trocar a senha temporária no primeiro acesso.</p>`;
+      form.reset();
+      await loadAdmin();
+      const refreshed=$("#provisionOperatorsResult");if(refreshed)refreshed.innerHTML=`<b>${fmt(users.length)} conta(s) criada(s).</b>${users.length?`<p>${users.join(" · ")}</p>`:""}${existing.length?`<p>Já vinculadas, sem redefinir senha: ${existing.join(" · ")}</p>`:""}${conflicts.length?`<p class="error">Conflitos que exigem revisão: ${conflicts.join(" · ")}</p>`:""}<p>As contas novas precisam trocar a senha temporária no primeiro acesso.</p>`;
+      toast("Cadastro de operadores concluído.");
+    }catch(err){out.textContent=err.message||"Não foi possível criar as contas.";out.classList.add("error");}
+    finally{button.disabled=false;}
   }
   async function uploadRoster(e){
     e.preventDefault();const file=$("#adminRosterFile")?.files?.[0];if(!file)return;

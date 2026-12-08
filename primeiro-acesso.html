@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#193b68">
+  <title>Primeiro acesso · Duarte</title>
+  <link rel="stylesheet" href="/assets/login.css">
+  <script src="/assets/first-access.js" defer></script>
+</head>
+<body>
+  <main class="login-layout">
+    <section class="brand-panel" aria-label="Duarte">
+      <div class="brand-grid"></div><div class="brand-glow brand-glow-one"></div><div class="brand-glow brand-glow-two"></div>
+      <a class="brand-lockup" href="/login.html"><img src="/assets/brand-logo.png" alt=""><span class="brand-product">DUARTE · PRODUTIVIDADE COMERCIAL</span></a>
+      <div class="brand-message"><span class="overline"><i></i> PRIMEIRO ACESSO</span><h1>Proteja seu<br><em>acesso.</em></h1><p>Antes de continuar, escolha uma senha pessoal. Sua conta mostrará apenas os clientes e as prioridades atribuídos a você.</p></div>
+      <div class="brand-footer"><span>DUARTE</span><span>ACESSO INDIVIDUAL</span><b>●</b></div>
+    </section>
+    <section class="form-panel"><div class="form-wrap">
+      <div class="form-eyebrow"><span class="shield" aria-hidden="true">▣</span> ALTERAÇÃO OBRIGATÓRIA</div>
+      <h2>Crie sua senha<span>.</span></h2>
+      <p class="form-intro">A senha temporária não poderá ser usada depois desta etapa. Use no mínimo 12 caracteres e não compartilhe sua nova senha.</p>
+      <form id="firstAccessForm">
+        <label for="currentPassword">Senha temporária</label>
+        <div class="input-wrap"><input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" required maxlength="1024"></div>
+        <div class="password-label"><label for="newPassword">Nova senha</label><span>Mínimo de 12 caracteres</span></div>
+        <div class="input-wrap"><input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required></div>
+        <div class="password-label"><label for="confirmPassword">Confirme a nova senha</label></div>
+        <div class="input-wrap"><input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required></div>
+        <button class="submit-button" id="changePasswordButton" type="submit"><span>Salvar e entrar</span><span class="button-arrow">→</span><i class="button-spinner"></i></button>
+      </form>
+      <div class="error-message" id="firstAccessStatus" role="status" aria-live="polite" hidden></div>
+      <p class="access-note"><span class="note-dot"></span>Acesso protegido por sessão privada</p>
+    </div></section>
+  </main>
+</body>
+</html>
