@@ -1,7 +1,14 @@
-ATUALIZAÇÃO DO PAINEL DUARTE
+ATUALIZAÇÃO — COLUNAS CLIENTE E OPERADORA
 
-Copie os arquivos mantendo os caminhos relativos para a pasta do projeto.
-O pacote contém apenas os arquivos de interface alterados e os testes de regressão.
-O cadastro oficial de responsáveis revisado é entregue separadamente, não dentro deste pacote.
+Substitua os arquivos mantendo os caminhos relativos:
+- painelgeral.html
+- assets/app.js
+- assets/app.css
 
-Não inclui matrizes operacionais, registros, logs ou credenciais.
+A alteração separa Cliente e Operadora em colunas próprias nas tabelas de registros recentes e de processos, em todos os serviços e nas metas pendentes. O cabeçalho do resumo também passa a mostrar os dois campos separadamente. Em telas menores, a atividade recente identifica cada campo por rótulo.
+
+O filtro clicável de Cliente continua separado; a coluna Operadora também pode ser clicada para filtrar. A exportação CSV já mantinha Cliente e Operadora em campos próprios e continua assim.
+
+Os recursos de CSS e JavaScript tiveram a versão de cache atualizada no HTML. Nenhuma regra de cálculo, atribuição de responsáveis, autenticação ou acesso foi alterada.
+
+Aplique os três arquivos no projeto e faça o deploy pelo procedimento habitual. Esta atualização não foi publicada no Railway.
